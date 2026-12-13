@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
-<title>Cap Scolaire – Élèves, classes, professeurs, responsables</title>
+<title>MySchool – Élèves, classes, professeurs, responsables</title>
 <meta name="claude:search" content="Prototype fonctionnel d’un ERP scolaire (type Pronote) avec menu horizontal : modules Élèves, Classes, Professeurs et Responsables pour un établissement de 500 élèves de la PS à la Terminale, parcours BI et BFI. Dossiers, absences, discipline, bulletins, groupes, conseil de classe, charge horaire, familles, finances. Données fictives.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#3b4fd8">
@@ -8,9 +8,9 @@
 <link rel="stylesheet" href="design.css">
 </head><body>
 <header>
-  <a class="brand" href="#" data-m="v" aria-label="Cap Scolaire, accueil">
+  <a class="brand" href="#" data-m="v" aria-label="MySchool, accueil">
     <span class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3 1 8l11 5 9-4.1V15h2V8L12 3Zm-6 8.6V16c0 1.7 2.7 3.5 6 3.5s6-1.8 6-3.5v-4.4l-6 2.7-6-2.7Z"/></svg></span>
-    <span><b>Cap Scolaire</b><small>Lycée international · BI &amp; BFI</small></span>
+    <span><b>MySchool</b><small>Lycée international · BI &amp; BFI</small></span>
   </a>
   <nav id="nv" aria-label="Modules"></nav>
   <div class="meta"><span class="pill">2026-2027</span><span class="pill demo" title="Données fictives, modifications perdues au rechargement">Démo · 500 élèves fictifs</span>
@@ -124,7 +124,7 @@ const SL=["8h","9h","10h","11h","14h","15h"],DJ=["Lun","Mar","Mer","Jeu","Ven"],
 sched=n=>{const g=Array(30).fill(null),d=ps(n).dis;les(n).forEach(x=>{const h0=[...x.c.code+x.m].reduce((a,ch)=>a+ch.charCodeAt(0),0);for(let i=0;i<x.h;i++){let k=(h0+i*7)%30,t=0;while((g[k]||!d[k])&&t++<30)k=(k+1)%30;if(!g[k]&&d[k])g[k]=x}});return g},
 crs=(n,ds)=>{if(!ds)return[];const w=(new Date(ds+"T12:00:00").getDay()+6)%7;if(w>4)return[];const g=sched(n);return SL.map((t,r)=>g[r*5+w]?{k:r*5+w,t:`${t} – ${g[r*5+w].m} · ${g[r*5+w].c.code}`,m:g[r*5+w].m}:null).filter(Boolean)},
 rem=(n,k,m)=>used().filter(x=>x!=n&&les(x).some(y=>y.m==m)&&ps(x).dis[k]&&!sched(x)[k]);
-const TP=[["Fiche",n=>{const h=hrs(n),v=SV(n),pc=CLS.filter(c=>c.pp==n);return (h>v?`<div class="al">Service dépassé de ${h-v} h : prévoir des heures supplémentaires ou une répartition.</div>`:"")+kv([["Statut",["Titulaire","Contractuel","Détaché"][TN.indexOf(n)%3]],["Matière principale",sb(n)],["Service",`${h} h sur ${v} h`+bar(h,v)],["Classes",new Set(les(n).map(x=>x.c.code)).size],["Professeur principal de",pc.map(c=>lk("c"+c.code,c.code)).join(", ")||"—"],["E-mail",mail(n)+"@capscolaire.example"],["Espace professeur",lk("t"+n,"Ouvrir sa vue professeur")]])}],
+const TP=[["Fiche",n=>{const h=hrs(n),v=SV(n),pc=CLS.filter(c=>c.pp==n);return (h>v?`<div class="al">Service dépassé de ${h-v} h : prévoir des heures supplémentaires ou une répartition.</div>`:"")+kv([["Statut",["Titulaire","Contractuel","Détaché"][TN.indexOf(n)%3]],["Matière principale",sb(n)],["Service",`${h} h sur ${v} h`+bar(h,v)],["Classes",new Set(les(n).map(x=>x.c.code)).size],["Professeur principal de",pc.map(c=>lk("c"+c.code,c.code)).join(", ")||"—"],["E-mail",mail(n)+"@myschool.example"],["Espace professeur",lk("t"+n,"Ouvrir sa vue professeur")]])}],
 ["Enseignements",n=>tb(["Classe","Matière","Heures","Rôle"],les(n).map(x=>[lk("c"+x.c.code,x.c.code),x.m,x.h,x.c.pp==n?"Professeur principal":"—"]))+`<p><b>Total : ${hrs(n)} h par semaine</b></p>`],
 ["Emploi du temps",n=>{const g=sched(n),ms=[...new Set(les(n).map(x=>x.m))];return `<div class="sc"><table class="tt"><tr><th></th>${DJ.map(d=>`<th>${d}</th>`).join("")}</tr>${SL.map((t,r)=>`<tr><th>${t}</th>${DJ.map((_,c)=>{const x=g[r*5+c];return x?`<td class="c" style="--h:${ms.indexOf(x.m)*57+20}">${x.m}<i>${x.c.code} · ${x.c.salle}</i></td>`:`<td class="mu">${ps(n).dis[r*5+c]?"Libre":"Indisponible"}</td>`}).join("")}</tr>`).join("")}</table></div><p class="mu">${g.filter(Boolean).length} heures placées sur ${hrs(n)} heures de service. Les créneaux indisponibles sont évités.</p>`}],
 ["Disponibilités",n=>{const d=ps(n).dis;return `<p class="mu">Case cochée : disponible. Ces vœux alimentent la génération de l’emploi du temps.</p><div class="sc"><table><tr><th></th>${["Lun","Mar","Mer","Jeu","Ven"].map(x=>`<th>${x}</th>`).join("")}</tr>${["8h","9h","10h","11h","14h","15h"].map((t,r)=>`<tr><th>${t}</th>${[0,1,2,3,4].map(c=>`<td><input type="checkbox" data-a="dsp" data-i="${r*5+c}" ${d[r*5+c]?"checked":""}></td>`).join("")}</tr>`).join("")}</table></div><p>${d.filter(x=>!x).length} créneaux indisponibles</p>`}],
@@ -134,7 +134,7 @@ function chgP(t){const k=t.dataset.ch;if(k=="absd"){const c=crs(cP,t.value);$("#
 function rdP(){const n=cP;$("#dt").innerHTML=`<div class="hd2"><h2>${n}</h2><div class="mu">${sb(n)} · ${hrs(n)} h par semaine</div></div><div class="tabs">${TP.map((t,i)=>`<button data-t="${i}" class="${i==tP?"on":""}">${t[0]}</button>`).join("")}</div>${TP[tP][1](n)}`;lstP()}
 function actP(a,D,b){const n=cP,v=i=>$(i)&&$(i).value;if(a=="dsp")ps(n).dis[D.i]=b.checked;else if(a=="abs"&&v("#f1")&&v("#f3")){const c=crs(n,v("#f1")).find(x=>x.k==v("#f3"));if(c)absAdd(n,v("#f1"),c,v("#f2"),v("#f4"))}rdP()}
 // ===== Responsables
-const heads=()=>S.filter(s=>!s.fam),kids=j=>S.filter(s=>(s.fam||s.id)==j),RS={},fs=j=>RS[j]=RS[j]||{m:[["Vie scolaire","Bienvenue à Cap Scolaire, votre compte est actif.","E-mail","2026-08-29"],["Direction","Le conseil de classe aura lieu début décembre.","Application","2026-11-20"]],inv:{},p:[{},{}],tfa:false},
+const heads=()=>S.filter(s=>!s.fam),kids=j=>S.filter(s=>(s.fam||s.id)==j),RS={},fs=j=>RS[j]=RS[j]||{m:[["Vie scolaire","Bienvenue à MySchool, votre compte est actif.","E-mail","2026-08-29"],["Direction","Le conseil de classe aura lieu début décembre.","Application","2026-11-20"]],inv:{},p:[{},{}],tfa:false},
 pp=(j,k)=>{const q=rec(S[j-1]).resp[k],o=fs(j).p[k];return Object.assign({},q,{tel:o.tel||q.tel,mail:o.mail||mail(q.n)+"@mail.example",prof:o.prof||PRO[hp(j,200+k,6)],lang:o.lang||LG[hp(j,210+k,3)]})},
 ist=(j,s)=>fs(j).inv[s.id]||(hp(s.id,300,100)<62?"payé":hp(s.id,300,100)<86?"en attente":"en retard"),
 due=j=>kids(j).map((s,i)=>({s,m:Math.round(TF(s)/3),r:i?Math.round(TF(s)/30):0,st:ist(j,s)}));

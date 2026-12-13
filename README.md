@@ -1,4 +1,4 @@
-# Cap Scolaire
+# MySchool
 
 ERP scolaire tout-en-un (vie scolaire, notes, emploi du temps, ressources, admissions et familles) pour un établissement d’environ 500 élèves, de la PS à la Terminale, avec les parcours **BI** et **BFI**.
 

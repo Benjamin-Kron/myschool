@@ -1,4 +1,4 @@
-# Cap Scolaire – brief de passation pour Claude Code
+# MySchool (anciennement Cap Scolaire) – brief de passation pour Claude Code
 
 Ce fichier sert de point de départ pour construire la vraie application. Le prototype `cap-scolaire-app.html` est la spécification exécutable : il montre les écrans et les règles métier, mais son code n’est pas destiné à la production.
 

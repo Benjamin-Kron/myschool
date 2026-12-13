@@ -17,7 +17,7 @@
 
 ## Organisation des fichiers sur Google Drive
 ```
-Cap Scolaire (Drive partagé)
+MySchool (Drive partagé)
 ├── Ressources pédagogiques/<année>/<classe>/<matière>/
 ├── Dossiers élèves/<n° élève>/          (accès restreint : vie scolaire, direction)
 │   ├── Administratif/
