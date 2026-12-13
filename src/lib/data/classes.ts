@@ -2,12 +2,12 @@ import "server-only";
 import { notFound } from "next/navigation";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import * as s from "@/db/schema";
-import { rows } from "@/db/client";
-import { asViewer, type Viewer } from "@/lib/dal";
+import { type Viewer } from "@/lib/dal";
+import { rows, transaction } from "@/db/client";
 import { seesWholeSchool } from "@/lib/rules/access";
 
 export async function listClasses(v: Viewer) {
-  return asViewer(v, async (tx) => {
+  return transaction(async (tx) => {
     const mine = v.role === "professeur" && v.staffId
       ? sql`${s.schoolClass.id} in (select class_id from teaching where staff_id = ${v.staffId})`
       : seesWholeSchool(v.role) ? undefined : sql`false`;
@@ -38,7 +38,7 @@ export async function getClass(v: Viewer, id: string) {
   const all = await listClasses(v);
   const cls = all.find((c) => c.id === id);
   if (!cls) notFound();
-  const teachings = await asViewer(v, (tx) =>
+  const teachings = await transaction((tx) =>
     tx
       .select({ subject: s.teaching.subject, hours: s.teaching.weeklyHours, coefficient: s.teaching.coefficient, first: s.staff.firstName, last: s.staff.lastName, staffId: s.staff.id })
       .from(s.teaching)
@@ -49,8 +49,8 @@ export async function getClass(v: Viewer, id: string) {
   return { cls, teachings };
 }
 
-export async function schoolStats(v: Viewer) {
-  return asViewer(v, async (tx) => {
+export async function schoolStats() {
+  return transaction(async (tx) => {
     const [r] = await rows<Record<string, number>>(
       tx.execute(sql`
         select
@@ -73,7 +73,7 @@ export async function schoolStats(v: Viewer) {
 
 export async function teacherOverview(v: Viewer) {
   if (!v.staffId) return null;
-  return asViewer(v, async (tx) => {
+  return transaction(async (tx) => {
     const [me] = await tx.select().from(s.staff).where(eq(s.staff.id, v.staffId!));
     const teach = await tx
       .select({ classId: s.schoolClass.id, className: s.schoolClass.name, subject: s.teaching.subject, hours: s.teaching.weeklyHours })
@@ -85,8 +85,8 @@ export async function teacherOverview(v: Viewer) {
   });
 }
 
-export async function listAudit(v: Viewer) {
-  return asViewer(v, (tx) =>
+export async function listAudit() {
+  return transaction((tx) =>
     tx
       .select({ id: s.auditLog.id, at: s.auditLog.at, action: s.auditLog.action, entity: s.auditLog.entity, entityId: s.auditLog.entityId, role: s.auditLog.role, user: s.appUser.displayName, student: sql<string | null>`(select st.first_names || ' ' || st.last_name from student st where st.id::text = ${s.auditLog.entityId})` })
       .from(s.auditLog)
@@ -103,6 +103,6 @@ export async function listPersonas() {
     .select({ id: s.membership.id, role: s.membership.role, label: s.membership.demoLabel, name: s.appUser.displayName, school: s.school.name, city: s.school.city })
     .from(s.membership)
     .innerJoin(s.appUser, eq(s.appUser.id, s.membership.userId))
-    .innerJoin(s.school, eq(s.school.id, s.membership.schoolId))
+    .innerJoin(s.school, sql`true`)
     .where(and(sql`${s.membership.demoLabel} is not null`, isNull(s.membership.endsOn)));
 }

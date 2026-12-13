@@ -5,7 +5,6 @@
  *   rempli avec les données fictives au démarrage (déterministe d'une instance à l'autre).
  */
 import path from "node:path";
-import { sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "./schema";
 
@@ -58,19 +57,8 @@ export async function rows<T>(q: PromiseLike<unknown>): Promise<T[]> {
   return ((await q) as { rows: T[] }).rows;
 }
 
-export type TenantContext = { schoolId: string; userId: string };
-
-/**
- * Transaction métier : rôle applicatif soumis à la RLS + établissement et utilisateur courants.
- * Toute lecture ou écriture de données d'un établissement passe par ici.
- */
-export async function withTenant<T>(ctx: TenantContext, fn: (tx: Tx) => Promise<T>): Promise<T> {
+/** Transaction métier (lecture cohérente, écritures groupées). */
+export async function transaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
   const db = await getDb();
-  return db.transaction(async (tx) => {
-    await tx.execute(
-      sql`select set_config('app.school_id', ${ctx.schoolId}, true), set_config('app.user_id', ${ctx.userId}, true)`,
-    );
-    await tx.execute(sql`set local role myschool_app`);
-    return fn(tx);
-  });
+  return db.transaction(fn);
 }

@@ -22,7 +22,7 @@ export default function Page() {
 async function Journal() {
   const v = await getViewer();
   requireRole(v, ["direction"]);
-  const rows = await listAudit(v);
+  const rows = await listAudit();
   return (
     <>
       <PageHeader eyebrow="RGPD" title="Journal d'audit">

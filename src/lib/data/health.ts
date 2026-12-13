@@ -5,7 +5,8 @@
  */
 import { and, eq, isNull } from "drizzle-orm";
 import * as s from "@/db/schema";
-import { asViewer, audit, getViewer } from "@/lib/dal";
+import { audit, getViewer } from "@/lib/dal";
+import { transaction } from "@/db/client";
 import { unseal } from "@/lib/crypto";
 import { can, seesWholeSchool } from "@/lib/rules/access";
 
@@ -29,7 +30,7 @@ export type HealthRevealState =
 export async function revealHealth(studentId: string, _prev: HealthRevealState): Promise<HealthRevealState> {
   const v = await getViewer();
   if (!can(v.role, "sante") || !seesWholeSchool(v.role)) return { status: "denied" };
-  return asViewer(v, async (tx) => {
+  return transaction(async (tx) => {
     const [h] = await tx.select().from(s.healthRecord).where(eq(s.healthRecord.studentId, studentId));
     const plans = await tx
       .select({ kind: s.supportPlan.kind, detailsEnc: s.supportPlan.detailsEnc })

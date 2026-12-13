@@ -3,7 +3,7 @@
  * Référence : docs/master-data-eleve-v1.md
  *
  * Règles transversales :
- * - Chaque table métier porte `school_id` : isolation par établissement via RLS (drizzle/*_rls.sql).
+ * - Un seul établissement : la table `school` ne contient qu'une ligne (nom, ville, réglages).
  * - Rien ne se supprime : on clôture (ends_on / status) et on garde l'auteur.
  * - Ce qui change chaque année va sur `enrollment`, pas sur `student`.
  */
@@ -24,7 +24,6 @@ import {
 } from "drizzle-orm/pg-core";
 
 const id = () => uuid("id").primaryKey().defaultRandom();
-const schoolId = () => uuid("school_id").notNull().references(() => school.id);
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const createdBy = () => uuid("created_by");
 
@@ -132,46 +131,42 @@ export const schoolYear = pgTable(
   "school_year",
   {
     id: id(),
-    schoolId: schoolId(),
     label: text("label").notNull(),
     startsOn: date("starts_on").notNull(),
     endsOn: date("ends_on").notNull(),
     isCurrent: boolean("is_current").notNull().default(false),
   },
-  (t) => [uniqueIndex("school_year_label_uq").on(t.schoolId, t.label)],
+  (t) => [uniqueIndex("school_year_label_uq").on(t.label)],
 );
 
 export const level = pgTable(
   "level",
   {
     id: id(),
-    schoolId: schoolId(),
     code: text("code").notNull(),
     label: text("label").notNull(),
     /** maternelle, elementaire, college, lycee */
     stage: text("stage").notNull(),
     sort: smallint("sort").notNull(),
   },
-  (t) => [uniqueIndex("level_code_uq").on(t.schoolId, t.code)],
+  (t) => [uniqueIndex("level_code_uq").on(t.code)],
 );
 
 export const track = pgTable(
   "track",
   {
     id: id(),
-    schoolId: schoolId(),
     /** BI (Baccalauréat International) ou BFI (Baccalauréat Français International). */
     code: text("code").notNull(),
     label: text("label").notNull(),
   },
-  (t) => [uniqueIndex("track_code_uq").on(t.schoolId, t.code)],
+  (t) => [uniqueIndex("track_code_uq").on(t.code)],
 );
 
 export const staff = pgTable(
   "staff",
   {
     id: id(),
-    schoolId: schoolId(),
     userId: uuid("user_id").references(() => appUser.id),
     lastName: text("last_name").notNull(),
     firstName: text("first_name").notNull(),
@@ -184,14 +179,13 @@ export const staff = pgTable(
     endsOn: date("ends_on"),
     createdAt: createdAt(),
   },
-  (t) => [index("staff_school_idx").on(t.schoolId)],
+  (t) => [index("staff_name_idx").on(t.lastName)],
 );
 
 export const schoolClass = pgTable(
   "class",
   {
     id: id(),
-    schoolId: schoolId(),
     yearId: uuid("year_id").notNull().references(() => schoolYear.id),
     levelId: uuid("level_id").notNull().references(() => level.id),
     name: text("name").notNull(),
@@ -199,7 +193,7 @@ export const schoolClass = pgTable(
     room: text("room"),
     capacity: smallint("capacity"),
   },
-  (t) => [uniqueIndex("class_name_uq").on(t.schoolId, t.yearId, t.name)],
+  (t) => [uniqueIndex("class_name_uq").on(t.yearId, t.name)],
 );
 
 /** Enseignement simplifié : quel professeur intervient dans quelle classe (avant l'entité séance). */
@@ -207,7 +201,6 @@ export const teaching = pgTable(
   "teaching",
   {
     id: id(),
-    schoolId: schoolId(),
     classId: uuid("class_id").notNull().references(() => schoolClass.id),
     staffId: uuid("staff_id").notNull().references(() => staff.id),
     subject: text("subject").notNull(),
@@ -233,7 +226,6 @@ export const membership = pgTable(
   {
     id: id(),
     userId: uuid("user_id").notNull().references(() => appUser.id),
-    schoolId: schoolId(),
     role: roleEnum("role").notNull(),
     staffId: uuid("staff_id").references(() => staff.id),
     personId: uuid("person_id").references(() => person.id),
@@ -253,7 +245,6 @@ export const student = pgTable(
   "student",
   {
     id: id(),
-    schoolId: schoolId(),
     studentNumber: text("student_number").notNull(),
     nationalId: text("national_id"),
     lastName: text("last_name").notNull(),
@@ -276,8 +267,8 @@ export const student = pgTable(
     createdBy: createdBy(),
   },
   (t) => [
-    uniqueIndex("student_number_uq").on(t.schoolId, t.studentNumber),
-    index("student_name_idx").on(t.schoolId, t.lastName),
+    uniqueIndex("student_number_uq").on(t.studentNumber),
+    index("student_name_idx").on(t.lastName),
   ],
 );
 
@@ -285,7 +276,6 @@ export const person = pgTable(
   "person",
   {
     id: id(),
-    schoolId: schoolId(),
     civility: text("civility"),
     lastName: text("last_name").notNull(),
     firstName: text("first_name").notNull(),
@@ -300,7 +290,7 @@ export const person = pgTable(
     createdAt: createdAt(),
     createdBy: createdBy(),
   },
-  (t) => [index("person_school_idx").on(t.schoolId)],
+  (t) => [index("person_name_idx").on(t.lastName)],
 );
 
 /** Lien élève ↔ personne : ce qui change d'un enfant à l'autre (droits, garde, contact). */
@@ -308,7 +298,6 @@ export const studentPerson = pgTable(
   "student_person",
   {
     id: id(),
-    schoolId: schoolId(),
     studentId: uuid("student_id").notNull().references(() => student.id),
     personId: uuid("person_id").notNull().references(() => person.id),
     relationship: relationshipEnum("relationship").notNull(),
@@ -335,7 +324,6 @@ export const enrollment = pgTable(
   "enrollment",
   {
     id: id(),
-    schoolId: schoolId(),
     studentId: uuid("student_id").notNull().references(() => student.id),
     yearId: uuid("year_id").notNull().references(() => schoolYear.id),
     levelId: uuid("level_id").notNull().references(() => level.id),
@@ -357,7 +345,6 @@ export const enrollment = pgTable(
 
 export const studyGroup = pgTable("study_group", {
   id: id(),
-  schoolId: schoolId(),
   yearId: uuid("year_id").notNull().references(() => schoolYear.id),
   name: text("name").notNull(),
   kind: groupKindEnum("kind").notNull(),
@@ -369,7 +356,6 @@ export const groupMembership = pgTable(
   "group_membership",
   {
     id: id(),
-    schoolId: schoolId(),
     groupId: uuid("group_id").notNull().references(() => studyGroup.id),
     studentId: uuid("student_id").notNull().references(() => student.id),
     startsOn: date("starts_on").notNull(),
@@ -383,7 +369,6 @@ export const consent = pgTable(
   "consent",
   {
     id: id(),
-    schoolId: schoolId(),
     studentId: uuid("student_id").notNull().references(() => student.id),
     kind: consentKindEnum("kind").notNull(),
     granted: boolean("granted").notNull(),
@@ -401,7 +386,6 @@ export const consent = pgTable(
 
 export const healthRecord = pgTable("health_record", {
   studentId: uuid("student_id").primaryKey().references(() => student.id),
-  schoolId: schoolId(),
   /** Alerte visible des enseignants et de la vie scolaire, sans le détail. */
   hasAlert: boolean("has_alert").notNull().default(false),
   /** Détail chiffré (AES-256-GCM) : allergies, traitements, médecin, assurance… */
@@ -414,7 +398,6 @@ export const supportPlan = pgTable(
   "support_plan",
   {
     id: id(),
-    schoolId: schoolId(),
     studentId: uuid("student_id").notNull().references(() => student.id),
     kind: supportPlanKindEnum("kind").notNull(),
     startsOn: date("starts_on").notNull(),
@@ -429,6 +412,95 @@ export const supportPlan = pgTable(
 );
 
 /* ------------------------------------------------------------------ */
+/* Emploi du temps, appels, absences et retards                        */
+/* ------------------------------------------------------------------ */
+
+export const absenceKindEnum = pgEnum("absence_kind", ["absence", "retard"]);
+export const absenceOriginEnum = pgEnum("absence_origin", ["appel", "parent", "vie_scolaire"]);
+export const absenceStatusEnum = pgEnum("absence_status", [
+  "non_justifiee",
+  "justifiee",
+  "en_attente_justificatif",
+  "refusee",
+]);
+
+/**
+ * Séance hebdomadaire récurrente de l'emploi du temps.
+ * Second degré : une séance par heure de cours, appel à chaque séance.
+ * Premier degré : une séance par demi-journée avec le professeur des écoles (appel par demi-journée) ;
+ * les interventions des spécialistes de langue n'ont pas d'appel.
+ */
+export const seance = pgTable(
+  "seance",
+  {
+    id: id(),
+    classId: uuid("class_id").notNull().references(() => schoolClass.id),
+    staffId: uuid("staff_id").notNull().references(() => staff.id),
+    subject: text("subject").notNull(),
+    /** 1 = lundi … 5 = vendredi */
+    weekday: smallint("weekday").notNull(),
+    /** Heure locale de l'établissement, « HH:MM ». */
+    startsAt: text("starts_at").notNull(),
+    endsAt: text("ends_at").notNull(),
+    room: text("room"),
+    takesRollCall: boolean("takes_roll_call").notNull().default(true),
+  },
+  (t) => [index("seance_class_idx").on(t.classId, t.weekday), index("seance_staff_idx").on(t.staffId, t.weekday)],
+);
+
+/** Appel d'une séance à une date. Absent = pas encore fait. */
+export const rollCall = pgTable(
+  "roll_call",
+  {
+    id: id(),
+    seanceId: uuid("seance_id").notNull().references(() => seance.id),
+    day: date("day").notNull(),
+    validatedAt: timestamp("validated_at", { withTimezone: true }).notNull().defaultNow(),
+    validatedBy: uuid("validated_by").references(() => staff.id),
+  },
+  (t) => [uniqueIndex("roll_call_uq").on(t.seanceId, t.day), index("roll_call_day_idx").on(t.day)],
+);
+
+/** Absence d'un enseignant sur une journée (ses appels ne sont pas attendus). */
+export const teacherAbsence = pgTable(
+  "teacher_absence",
+  {
+    id: id(),
+    staffId: uuid("staff_id").notNull().references(() => staff.id),
+    day: date("day").notNull(),
+    reason: text("reason"),
+    createdBy: createdBy(),
+  },
+  (t) => [uniqueIndex("teacher_absence_uq").on(t.staffId, t.day)],
+);
+
+export const absence = pgTable(
+  "absence",
+  {
+    id: id(),
+    studentId: uuid("student_id").notNull().references(() => student.id),
+    kind: absenceKindEnum("kind").notNull(),
+    origin: absenceOriginEnum("origin").notNull(),
+    rollCallId: uuid("roll_call_id").references(() => rollCall.id),
+    day: date("day").notNull(),
+    startsAt: text("starts_at").notNull(),
+    endsAt: text("ends_at").notNull(),
+    minutesLate: smallint("minutes_late"),
+    status: absenceStatusEnum("status").notNull().default("non_justifiee"),
+    reason: text("reason"),
+    createdAt: createdAt(),
+    createdBy: createdBy(),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    decidedBy: uuid("decided_by"),
+  },
+  (t) => [
+    index("absence_student_idx").on(t.studentId, t.day),
+    index("absence_day_idx").on(t.day),
+    index("absence_roll_call_idx").on(t.rollCallId),
+  ],
+);
+
+/* ------------------------------------------------------------------ */
 /* Journal d'audit (insertion seule)                                   */
 /* ------------------------------------------------------------------ */
 
@@ -436,7 +508,6 @@ export const auditLog = pgTable(
   "audit_log",
   {
     id: bigserial("id", { mode: "number" }).primaryKey(),
-    schoolId: schoolId(),
     userId: uuid("user_id"),
     role: roleEnum("role"),
     action: text("action").notNull(),
@@ -445,7 +516,7 @@ export const auditLog = pgTable(
     meta: jsonb("meta"),
     at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("audit_school_at_idx").on(t.schoolId, t.at)],
+  (t) => [index("audit_school_at_idx").on(t.at)],
 );
 
 export type Role = (typeof roleEnum.enumValues)[number];

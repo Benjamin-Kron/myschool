@@ -1,9 +1,197 @@
 {
-  "id": "d035c359-3134-43fd-874d-8bbca817108b",
+  "id": "e95046ad-9661-49e0-84c6-e2c1a5d7bc3a",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
+    "public.absence": {
+      "name": "absence",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "student_id": {
+          "name": "student_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "absence_kind",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "origin": {
+          "name": "origin",
+          "type": "absence_origin",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "roll_call_id": {
+          "name": "roll_call_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "day": {
+          "name": "day",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "starts_at": {
+          "name": "starts_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ends_at": {
+          "name": "ends_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "minutes_late": {
+          "name": "minutes_late",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "absence_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'non_justifiee'"
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "decided_at": {
+          "name": "decided_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "decided_by": {
+          "name": "decided_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "absence_student_idx": {
+          "name": "absence_student_idx",
+          "columns": [
+            {
+              "expression": "student_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "day",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "absence_day_idx": {
+          "name": "absence_day_idx",
+          "columns": [
+            {
+              "expression": "day",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "absence_roll_call_idx": {
+          "name": "absence_roll_call_idx",
+          "columns": [
+            {
+              "expression": "roll_call_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "absence_student_id_student_id_fk": {
+          "name": "absence_student_id_student_id_fk",
+          "tableFrom": "absence",
+          "tableTo": "student",
+          "columnsFrom": [
+            "student_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "absence_roll_call_id_roll_call_id_fk": {
+          "name": "absence_roll_call_id_roll_call_id_fk",
+          "tableFrom": "absence",
+          "tableTo": "roll_call",
+          "columnsFrom": [
+            "roll_call_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.app_user": {
       "name": "app_user",
       "schema": "",
@@ -61,12 +249,6 @@
           "primaryKey": true,
           "notNull": true
         },
-        "school_id": {
-          "name": "school_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
         "user_id": {
           "name": "user_id",
           "type": "uuid",
@@ -117,12 +299,6 @@
           "name": "audit_school_at_idx",
           "columns": [
             {
-              "expression": "school_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
               "expression": "at",
               "isExpression": false,
               "asc": true,
@@ -135,21 +311,7 @@
           "with": {}
         }
       },
-      "foreignKeys": {
-        "audit_log_school_id_school_id_fk": {
-          "name": "audit_log_school_id_school_id_fk",
-          "tableFrom": "audit_log",
-          "tableTo": "school",
-          "columnsFrom": [
-            "school_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -166,12 +328,6 @@
           "primaryKey": true,
           "notNull": true,
           "default": "gen_random_uuid()"
-        },
-        "school_id": {
-          "name": "school_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
         },
         "student_id": {
           "name": "student_id",
@@ -242,19 +398,6 @@
         }
       },
       "foreignKeys": {
-        "consent_school_id_school_id_fk": {
-          "name": "consent_school_id_school_id_fk",
-          "tableFrom": "consent",
-          "tableTo": "school",
-          "columnsFrom": [
-            "school_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
         "consent_student_id_student_id_fk": {
           "name": "consent_student_id_student_id_fk",
           "tableFrom": "consent",
@@ -298,12 +441,6 @@
           "primaryKey": true,
           "notNull": true,
           "default": "gen_random_uuid()"
-        },
-        "school_id": {
-          "name": "school_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
         },
         "student_id": {
           "name": "student_id",
@@ -418,19 +555,6 @@
         }
       },
       "foreignKeys": {
-        "enrollment_school_id_school_id_fk": {
-          "name": "enrollment_school_id_school_id_fk",
-          "tableFrom": "enrollment",
-          "tableTo": "school",
-          "columnsFrom": [
-            "school_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
         "enrollment_student_id_student_id_fk": {
           "name": "enrollment_student_id_student_id_fk",
           "tableFrom": "enrollment",
@@ -514,12 +638,6 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
-        "school_id": {
-          "name": "school_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
         "group_id": {
           "name": "group_id",
           "type": "uuid",
@@ -578,19 +696,6 @@
         }
       },
       "foreignKeys": {
-        "group_membership_school_id_school_id_fk": {
-          "name": "group_membership_school_id_school_id_fk",
-          "tableFrom": "group_membership",
-          "tableTo": "school",
-          "columnsFrom": [
-            "school_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
         "group_membership_group_id_study_group_id_fk": {
           "name": "group_membership_group_id_study_group_id_fk",
           "tableFrom": "group_membership",
@@ -634,12 +739,6 @@
           "primaryKey": true,
           "notNull": true
         },
-        "school_id": {
-          "name": "school_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
         "has_alert": {
           "name": "has_alert",
           "type": "boolean",
@@ -681,19 +780,6 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
-        },
-        "health_record_school_id_school_id_fk": {
-          "name": "health_record_school_id_school_id_fk",
-          "tableFrom": "health_record",
-          "tableTo": "school",
-          "columnsFrom": [
-            "school_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -712,12 +798,6 @@
           "primaryKey": true,
           "notNull": true,
           "default": "gen_random_uuid()"
-        },
-        "school_id": {
-          "name": "school_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
         },
         "code": {
           "name": "code",
@@ -749,12 +829,6 @@
           "name": "level_code_uq",
           "columns": [
             {
-              "expression": "school_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
               "expression": "code",
               "isExpression": false,
               "asc": true,
@@ -767,21 +841,7 @@
           "with": {}
         }
       },
-      "foreignKeys": {
-        "level_school_id_school_id_fk": {
-          "name": "level_school_id_school_id_fk",
-          "tableFrom": "level",
-          "tableTo": "school",
-          "columnsFrom": [
-            "school_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -801,12 +861,6 @@
         },
         "user_id": {
           "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "school_id": {
-          "name": "school_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
@@ -880,19 +934,6 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "membership_school_id_school_id_fk": {
-          "name": "membership_school_id_school_id_fk",
-          "tableFrom": "membership",
-          "tableTo": "school",
-          "columnsFrom": [
-            "school_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
         "membership_staff_id_staff_id_fk": {
           "name": "membership_staff_id_staff_id_fk",
           "tableFrom": "membership",
@@ -949,12 +990,6 @@
           "primaryKey": true,
           "notNull": true,
           "default": "gen_random_uuid()"
-        },
-        "school_id": {
-          "name": "school_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
         },
         "civility": {
           "name": "civility",
@@ -1038,11 +1073,93 @@
         }
       },
       "indexes": {
-        "person_school_idx": {
-          "name": "person_school_idx",
+        "person_name_idx": {
+          "name": "person_name_idx",
           "columns": [
             {
-              "expression": "school_id",
+              "expression": "last_name",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.roll_call": {
+      "name": "roll_call",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "seance_id": {
+          "name": "seance_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "day": {
+          "name": "day",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "validated_at": {
+          "name": "validated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "validated_by": {
+          "name": "validated_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "roll_call_uq": {
+          "name": "roll_call_uq",
+          "columns": [
+            {
+              "expression": "seance_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "day",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "roll_call_day_idx": {
+          "name": "roll_call_day_idx",
+          "columns": [
+            {
+              "expression": "day",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -1055,12 +1172,25 @@
         }
       },
       "foreignKeys": {
-        "person_school_id_school_id_fk": {
-          "name": "person_school_id_school_id_fk",
-          "tableFrom": "person",
-          "tableTo": "school",
+        "roll_call_seance_id_seance_id_fk": {
+          "name": "roll_call_seance_id_seance_id_fk",
+          "tableFrom": "roll_call",
+          "tableTo": "seance",
           "columnsFrom": [
-            "school_id"
+            "seance_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "roll_call_validated_by_staff_id_fk": {
+          "name": "roll_call_validated_by_staff_id_fk",
+          "tableFrom": "roll_call",
+          "tableTo": "staff",
+          "columnsFrom": [
+            "validated_by"
           ],
           "columnsTo": [
             "id"
@@ -1171,12 +1301,6 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
-        "school_id": {
-          "name": "school_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
         "year_id": {
           "name": "year_id",
           "type": "uuid",
@@ -1219,12 +1343,6 @@
           "name": "class_name_uq",
           "columns": [
             {
-              "expression": "school_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
               "expression": "year_id",
               "isExpression": false,
               "asc": true,
@@ -1244,19 +1362,6 @@
         }
       },
       "foreignKeys": {
-        "class_school_id_school_id_fk": {
-          "name": "class_school_id_school_id_fk",
-          "tableFrom": "class",
-          "tableTo": "school",
-          "columnsFrom": [
-            "school_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
         "class_year_id_school_year_id_fk": {
           "name": "class_year_id_school_year_id_fk",
           "tableFrom": "class",
@@ -1314,12 +1419,6 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
-        "school_id": {
-          "name": "school_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
         "label": {
           "name": "label",
           "type": "text",
@@ -1351,12 +1450,6 @@
           "name": "school_year_label_uq",
           "columns": [
             {
-              "expression": "school_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
               "expression": "label",
               "isExpression": false,
               "asc": true,
@@ -1369,13 +1462,138 @@
           "with": {}
         }
       },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.seance": {
+      "name": "seance",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "class_id": {
+          "name": "class_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "staff_id": {
+          "name": "staff_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "subject": {
+          "name": "subject",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "weekday": {
+          "name": "weekday",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "starts_at": {
+          "name": "starts_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ends_at": {
+          "name": "ends_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "room": {
+          "name": "room",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "takes_roll_call": {
+          "name": "takes_roll_call",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        }
+      },
+      "indexes": {
+        "seance_class_idx": {
+          "name": "seance_class_idx",
+          "columns": [
+            {
+              "expression": "class_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "weekday",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "seance_staff_idx": {
+          "name": "seance_staff_idx",
+          "columns": [
+            {
+              "expression": "staff_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "weekday",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
-        "school_year_school_id_school_id_fk": {
-          "name": "school_year_school_id_school_id_fk",
-          "tableFrom": "school_year",
-          "tableTo": "school",
+        "seance_class_id_class_id_fk": {
+          "name": "seance_class_id_class_id_fk",
+          "tableFrom": "seance",
+          "tableTo": "class",
           "columnsFrom": [
-            "school_id"
+            "class_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "seance_staff_id_staff_id_fk": {
+          "name": "seance_staff_id_staff_id_fk",
+          "tableFrom": "seance",
+          "tableTo": "staff",
+          "columnsFrom": [
+            "staff_id"
           ],
           "columnsTo": [
             "id"
@@ -1400,12 +1618,6 @@
           "primaryKey": true,
           "notNull": true,
           "default": "gen_random_uuid()"
-        },
-        "school_id": {
-          "name": "school_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
         },
         "user_id": {
           "name": "user_id",
@@ -1465,11 +1677,11 @@
         }
       },
       "indexes": {
-        "staff_school_idx": {
-          "name": "staff_school_idx",
+        "staff_name_idx": {
+          "name": "staff_name_idx",
           "columns": [
             {
-              "expression": "school_id",
+              "expression": "last_name",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -1482,19 +1694,6 @@
         }
       },
       "foreignKeys": {
-        "staff_school_id_school_id_fk": {
-          "name": "staff_school_id_school_id_fk",
-          "tableFrom": "staff",
-          "tableTo": "school",
-          "columnsFrom": [
-            "school_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
         "staff_user_id_app_user_id_fk": {
           "name": "staff_user_id_app_user_id_fk",
           "tableFrom": "staff",
@@ -1525,12 +1724,6 @@
           "primaryKey": true,
           "notNull": true,
           "default": "gen_random_uuid()"
-        },
-        "school_id": {
-          "name": "school_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
         },
         "student_number": {
           "name": "student_number",
@@ -1664,12 +1857,6 @@
           "name": "student_number_uq",
           "columns": [
             {
-              "expression": "school_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
               "expression": "student_number",
               "isExpression": false,
               "asc": true,
@@ -1685,12 +1872,6 @@
           "name": "student_name_idx",
           "columns": [
             {
-              "expression": "school_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
               "expression": "last_name",
               "isExpression": false,
               "asc": true,
@@ -1703,21 +1884,7 @@
           "with": {}
         }
       },
-      "foreignKeys": {
-        "student_school_id_school_id_fk": {
-          "name": "student_school_id_school_id_fk",
-          "tableFrom": "student",
-          "tableTo": "school",
-          "columnsFrom": [
-            "school_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -1734,12 +1901,6 @@
           "primaryKey": true,
           "notNull": true,
           "default": "gen_random_uuid()"
-        },
-        "school_id": {
-          "name": "school_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
         },
         "student_id": {
           "name": "student_id",
@@ -1897,19 +2058,6 @@
         }
       },
       "foreignKeys": {
-        "student_person_school_id_school_id_fk": {
-          "name": "student_person_school_id_school_id_fk",
-          "tableFrom": "student_person",
-          "tableTo": "school",
-          "columnsFrom": [
-            "school_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
         "student_person_student_id_student_id_fk": {
           "name": "student_person_student_id_student_id_fk",
           "tableFrom": "student_person",
@@ -1954,12 +2102,6 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
-        "school_id": {
-          "name": "school_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
         "year_id": {
           "name": "year_id",
           "type": "uuid",
@@ -1994,19 +2136,6 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "study_group_school_id_school_id_fk": {
-          "name": "study_group_school_id_school_id_fk",
-          "tableFrom": "study_group",
-          "tableTo": "school",
-          "columnsFrom": [
-            "school_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
         "study_group_year_id_school_year_id_fk": {
           "name": "study_group_year_id_school_year_id_fk",
           "tableFrom": "study_group",
@@ -2050,12 +2179,6 @@
           "primaryKey": true,
           "notNull": true,
           "default": "gen_random_uuid()"
-        },
-        "school_id": {
-          "name": "school_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
         },
         "student_id": {
           "name": "student_id",
@@ -2119,25 +2242,92 @@
         }
       },
       "foreignKeys": {
-        "support_plan_school_id_school_id_fk": {
-          "name": "support_plan_school_id_school_id_fk",
-          "tableFrom": "support_plan",
-          "tableTo": "school",
-          "columnsFrom": [
-            "school_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
         "support_plan_student_id_student_id_fk": {
           "name": "support_plan_student_id_student_id_fk",
           "tableFrom": "support_plan",
           "tableTo": "student",
           "columnsFrom": [
             "student_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.teacher_absence": {
+      "name": "teacher_absence",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "staff_id": {
+          "name": "staff_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "day": {
+          "name": "day",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "teacher_absence_uq": {
+          "name": "teacher_absence_uq",
+          "columns": [
+            {
+              "expression": "staff_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "day",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "teacher_absence_staff_id_staff_id_fk": {
+          "name": "teacher_absence_staff_id_staff_id_fk",
+          "tableFrom": "teacher_absence",
+          "tableTo": "staff",
+          "columnsFrom": [
+            "staff_id"
           ],
           "columnsTo": [
             "id"
@@ -2162,12 +2352,6 @@
           "primaryKey": true,
           "notNull": true,
           "default": "gen_random_uuid()"
-        },
-        "school_id": {
-          "name": "school_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
         },
         "class_id": {
           "name": "class_id",
@@ -2234,19 +2418,6 @@
         }
       },
       "foreignKeys": {
-        "teaching_school_id_school_id_fk": {
-          "name": "teaching_school_id_school_id_fk",
-          "tableFrom": "teaching",
-          "tableTo": "school",
-          "columnsFrom": [
-            "school_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
         "teaching_class_id_class_id_fk": {
           "name": "teaching_class_id_class_id_fk",
           "tableFrom": "teaching",
@@ -2291,12 +2462,6 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
-        "school_id": {
-          "name": "school_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
         "code": {
           "name": "code",
           "type": "text",
@@ -2315,12 +2480,6 @@
           "name": "track_code_uq",
           "columns": [
             {
-              "expression": "school_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
               "expression": "code",
               "isExpression": false,
               "asc": true,
@@ -2333,21 +2492,7 @@
           "with": {}
         }
       },
-      "foreignKeys": {
-        "track_school_id_school_id_fk": {
-          "name": "track_school_id_school_id_fk",
-          "tableFrom": "track",
-          "tableTo": "school",
-          "columnsFrom": [
-            "school_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -2356,6 +2501,33 @@
     }
   },
   "enums": {
+    "public.absence_kind": {
+      "name": "absence_kind",
+      "schema": "public",
+      "values": [
+        "absence",
+        "retard"
+      ]
+    },
+    "public.absence_origin": {
+      "name": "absence_origin",
+      "schema": "public",
+      "values": [
+        "appel",
+        "parent",
+        "vie_scolaire"
+      ]
+    },
+    "public.absence_status": {
+      "name": "absence_status",
+      "schema": "public",
+      "values": [
+        "non_justifiee",
+        "justifiee",
+        "en_attente_justificatif",
+        "refusee"
+      ]
+    },
     "public.consent_kind": {
       "name": "consent_kind",
       "schema": "public",

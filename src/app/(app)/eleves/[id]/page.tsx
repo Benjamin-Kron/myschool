@@ -7,6 +7,9 @@ import { getStudentFile } from "@/lib/data/students";
 import { age, CONSENT, EXIT, fmtDate, fmtDateTime, GROUP_KIND, REGIME, RELATION, RESIDENCE } from "@/lib/format";
 import { can } from "@/lib/rules/access";
 import { HealthReveal } from "./health-reveal";
+import { KindBadge, StatusBadge } from "@/components/attendance";
+import { studentAttendance } from "@/lib/data/attendance";
+import { hourLabel, weekday, WEEKDAY_SHORT } from "@/lib/calendar";
 
 export const metadata: Metadata = { title: "Dossier élève" };
 
@@ -26,6 +29,7 @@ async function StudentFile({ params }: { params: PageProps<"/eleves/[id]">["para
   const f = await getStudentFile(v, id);
   const st = f.student;
   const isStaff = v.role !== "parent";
+  const showAttendance = ["direction", "vie_scolaire", "professeur"].includes(v.role) || (v.role === "parent" && f.guardians.some((g) => g.link.canSeeAbsences));
 
   return (
     <>
@@ -39,7 +43,7 @@ async function StudentFile({ params }: { params: PageProps<"/eleves/[id]">["para
         <div className="alert alert-warn mb-4" role="status"><b>!</b><span>{f.custodyWarning}</span></div>
       )}
 
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Section title="Identité">
           <dl className="kv">
             <dt>Nom, prénoms</dt><dd>{st.lastName} {st.firstNames}</dd>
@@ -129,6 +133,8 @@ async function StudentFile({ params }: { params: PageProps<"/eleves/[id]">["para
           </table>
         </Section>
 
+        {showAttendance && <Attendance studentId={st.id} yearStart={f.enrollment.startsOn} />}
+
         {f.health && (
           <Section title="Santé et accompagnement" aside={<span className="badge badge-ko">Confidentiel</span>}>
             {f.health.plans.length > 0 ? (
@@ -150,5 +156,49 @@ async function StudentFile({ params }: { params: PageProps<"/eleves/[id]">["para
         )}
       </div>
     </>
+  );
+}
+
+async function Attendance({ studentId, yearStart }: { studentId: string; yearStart: string }) {
+  const a = await studentAttendance(studentId, yearStart);
+  return (
+    <Section title="Absences et retards" aside={<span className="text-xs text-muted">Depuis le {fmtDate(yearStart)}</span>}>
+      <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <Stat label="Demi-journées d'absence" value={a.absenceHalfDays} />
+        <Stat label="dont non justifiées" value={a.unjustifiedHalfDays} tone={a.unjustifiedHalfDays ? "text-danger" : undefined} />
+        <Stat label="En attente de justificatif" value={a.pending} tone={a.pending ? "text-warn" : undefined} />
+        <Stat label="Retards" value={a.retards} />
+      </div>
+      {a.groups.length === 0 ? (
+        <p className="text-sm text-muted">Aucune absence ni retard cette année.</p>
+      ) : (
+        <div className="max-h-80 overflow-auto">
+          <table className="tbl">
+            <thead className="sticky top-0 bg-card"><tr><th>Jour</th><th>Type</th><th className="hidden sm:table-cell">Créneau</th><th>Statut</th></tr></thead>
+            <tbody>
+              {a.groups.map((g) => (
+                <tr key={g.key}>
+                  <td className="whitespace-nowrap">{WEEKDAY_SHORT[weekday(g.day) - 1]} {fmtDate(g.day)}</td>
+                  <td><KindBadge kind={g.kind} minutes={g.minutesLate} /></td>
+                  <td className="hidden sm:table-cell text-xs text-muted">
+                    {hourLabel(g.from)}–{hourLabel(g.to)}{g.origins.includes("parent") ? " · signalée par la famille" : ""}{g.reason ? ` · ${g.reason}` : ""}
+                  </td>
+                  <td><StatusBadge status={g.status} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Section>
+  );
+}
+
+function Stat({ label, value, tone }: { label: string; value: number; tone?: string }) {
+  return (
+    <div className="rounded-ctl bg-bg2 px-3 py-2">
+      <div className={`text-2xl font-bold ${tone ?? "text-ink"}`}>{value}</div>
+      <div className="text-[11px] font-semibold text-muted">{label}</div>
+    </div>
   );
 }

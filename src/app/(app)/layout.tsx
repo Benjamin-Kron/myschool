@@ -9,7 +9,7 @@ import { ROLE_LABEL, seesWholeSchool } from "@/lib/rules/access";
 
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
-    <div className="mx-auto grid min-h-screen max-w-[1440px] lg:grid-cols-[248px_1fr]">
+    <div className="mx-auto grid min-h-screen max-w-[1440px] grid-cols-1 lg:grid-cols-[248px_1fr]">
       <aside className="sticky top-0 z-10 flex flex-col gap-4 border-b border-line bg-bg2/80 px-4 py-3 backdrop-blur-md lg:h-screen lg:border-r lg:border-b-0 lg:py-5">
         <Link href="/accueil" className="flex items-center gap-2.5 no-underline" aria-label="MySchool, accueil">
           <Logo />
@@ -51,6 +51,8 @@ async function SideNav() {
   const items: NavItem[] = [{ href: "/accueil", label: "Accueil", icon: "home" }];
   items.push({ href: "/eleves", label: v.role === "parent" ? "Mes enfants" : "Élèves", icon: "users" });
   if (seesWholeSchool(v.role) || v.role === "professeur") items.push({ href: "/classes", label: v.role === "professeur" ? "Mes classes" : "Classes", icon: "grid" });
+  if (["professeur", "direction", "vie_scolaire"].includes(v.role)) items.push({ href: "/emploi-du-temps", label: "Emploi du temps", icon: "cal" });
+  if (["direction", "vie_scolaire"].includes(v.role)) items.push({ href: "/vie-scolaire", label: "Vie scolaire", icon: "check" });
   if (v.role === "direction") items.push({ href: "/journal", label: "Journal d'audit", icon: "log" });
   return <Nav items={items} />;
 }

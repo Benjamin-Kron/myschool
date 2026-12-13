@@ -8,6 +8,7 @@
 import { seal } from "../lib/crypto";
 import type { Db } from "./client";
 import * as s from "./schema";
+import { seedTimetableAndAttendance } from "./seed-attendance";
 
 /* ---------- Aléatoire déterministe ---------- */
 
@@ -152,10 +153,9 @@ export async function seedDemo(db: Db) {
 
 async function seedSchool(db: Db, spec: SchoolSpec) {
   const r = rng(spec.seed);
-  const schoolId = r.uuid();
 
   await db.insert(s.school).values({
-    id: schoolId,
+    id: r.uuid(),
     code: spec.code,
     name: spec.name,
     city: spec.city,
@@ -171,7 +171,7 @@ async function seedSchool(db: Db, spec: SchoolSpec) {
   });
 
   const yearId = r.uuid();
-  await db.insert(s.schoolYear).values({ id: yearId, schoolId, label: "2026-2027", startsOn: "2026-09-01", endsOn: "2027-07-03", isCurrent: true });
+  await db.insert(s.schoolYear).values({ id: yearId, label: "2026-2027", startsOn: "2026-09-01", endsOn: "2027-07-03", isCurrent: true });
 
   const levelIds = new Map<string, string>();
   await insertMany(
@@ -180,15 +180,15 @@ async function seedSchool(db: Db, spec: SchoolSpec) {
     LEVELS.map(([code, label, stage], i) => {
       const lid = r.uuid();
       levelIds.set(code, lid);
-      return { id: lid, schoolId, code, label, stage, sort: i };
+      return { id: lid, code, label, stage, sort: i };
     }),
   );
 
   const trackIds = { BFI: r.uuid(), BI: r.uuid() };
   if (spec.secondary) {
     await insertMany(db, s.track, [
-      { id: trackIds.BFI, schoolId, code: "BFI", label: "Baccalauréat Français International" },
-      { id: trackIds.BI, schoolId, code: "BI", label: "Baccalauréat International" },
+      { id: trackIds.BFI, code: "BFI", label: "Baccalauréat Français International" },
+      { id: trackIds.BI, code: "BI", label: "Baccalauréat International" },
     ]);
   }
 
@@ -206,8 +206,8 @@ async function seedSchool(db: Db, spec: SchoolSpec) {
     for (let n = 2; usedEmails.has(email); n++) email = `${slug(first)}.${slug(last)}${n}@${spec.domain}`;
     usedEmails.add(email);
     users.push({ id: uid, email, displayName: `${first} ${last}` });
-    staffRows.push({ id: sid, schoolId, userId: uid, firstName: first, lastName: last, email, function: fn, subjects, maxHours, load: 0 });
-    memberships.push({ id: r.uuid(), userId: uid, schoolId, role: (role ?? fn) as s.Role, staffId: sid, demoLabel: persona ?? null });
+    staffRows.push({ id: sid, userId: uid, firstName: first, lastName: last, email, function: fn, subjects, maxHours, load: 0 });
+    memberships.push({ id: r.uuid(), userId: uid, role: (role ?? fn) as s.Role, staffId: sid, demoLabel: persona ?? null });
     return sid;
   };
 
@@ -262,6 +262,7 @@ async function seedSchool(db: Db, spec: SchoolSpec) {
   const staffById = new Map(staffRows.map((x) => [x.id, x]));
 
   let peIdx = 0;
+  const mainTeachers = new Set<string>();
   for (const [lv, names, min, max] of spec.classes) {
     const isPrimary = !["6E", "5E", "4E", "3E", "2NDE", "1RE", "TLE"].includes(lv);
     for (const name of names) {
@@ -273,13 +274,13 @@ async function seedSchool(db: Db, spec: SchoolSpec) {
       if (isPrimary) {
         const pe = peIds[peIdx++];
         mainTeacherId = pe;
-        teachingRows.push({ id: r.uuid(), schoolId, classId: cid, staffId: pe, subject: "Polyvalent", weeklyHours: 21 });
+        teachingRows.push({ id: r.uuid(), classId: cid, staffId: pe, subject: "Polyvalent", weeklyHours: 21 });
         if (!["PS", "MS"].includes(lv)) {
           for (const subj of ["Anglais", "Bulgare"]) {
             const pool = primaryLang.filter((sid) => staffById.get(sid)!.subjects!.includes(subj));
             const t = pool.sort((a, b) => staffById.get(a)!.load - staffById.get(b)!.load)[0];
             staffById.get(t)!.load += 2;
-            teachingRows.push({ id: r.uuid(), schoolId, classId: cid, staffId: t, subject: subj, weeklyHours: 2 });
+            teachingRows.push({ id: r.uuid(), classId: cid, staffId: t, subject: subj, weeklyHours: 2 });
           }
         }
       } else {
@@ -293,17 +294,22 @@ async function seedSchool(db: Db, spec: SchoolSpec) {
           if (!pool.length) continue;
           const t = [...pool].sort((a, b) => staffById.get(a)!.load - staffById.get(b)!.load)[0];
           staffById.get(t)!.load += hours;
-          teachingRows.push({ id: r.uuid(), schoolId, classId: cid, staffId: t, subject: subj, weeklyHours: hours, coefficient: ["Français", "Mathématiques"].includes(subj) ? 3 : subj === "EPS" ? 1 : 2 });
-          if (!mainTeacherId && (subj === "Français" || subj === "Mathématiques")) mainTeacherId = t;
+          teachingRows.push({ id: r.uuid(), classId: cid, staffId: t, subject: subj, weeklyHours: hours, coefficient: ["Français", "Mathématiques"].includes(subj) ? 3 : subj === "EPS" ? 1 : 2 });
+          if (!mainTeacherId && (subj === "Français" || subj === "Mathématiques") && !mainTeachers.has(t)) {
+            mainTeacherId = t;
+            mainTeachers.add(t);
+          }
         }
       }
-      classRows.push({ id: cid, schoolId, yearId, levelId: levelIds.get(lv)!, name, mainTeacherId, room: isPrimary ? `P${classRows.length + 1}` : `S${100 + classRows.length}`, capacity: max + 2 });
+      classRows.push({ id: cid, yearId, levelId: levelIds.get(lv)!, name, mainTeacherId, room: isPrimary ? `P${classRows.length + 1}` : `S${100 + classRows.length}`, capacity: max + 2 });
     }
   }
   // Le professeur persona est PP de la 6e A.
   if (spec.secondary) {
     const sixA = classRows.find((c) => c.name === "6e A")!;
-    sixA.mainTeacherId = bySubject.get("Français")![0];
+    const julien = bySubject.get("Français")![0];
+    for (const c of classRows) if (c.mainTeacherId === julien) c.mainTeacherId = sixA.mainTeacherId;
+    sixA.mainTeacherId = julien;
   }
   await insertMany(db, s.schoolClass, classRows);
   await insertMany(db, s.teaching, teachingRows);
@@ -315,16 +321,16 @@ async function seedSchool(db: Db, spec: SchoolSpec) {
     for (const lang of ["Espagnol", "Allemand"]) {
       const gid = r.uuid();
       lv2Groups[lang] = gid;
-      groupRows.push({ id: gid, schoolId, yearId, name: `LV2 ${lang}`, kind: "lv2", referentId: bySubject.get(lang)?.[0] ?? null, maxSize: 200 });
+      groupRows.push({ id: gid, yearId, name: `LV2 ${lang}`, kind: "lv2", referentId: bySubject.get(lang)?.[0] ?? null, maxSize: 200 });
     }
   }
   const clubs = ["Chorale", "Robotique", "Théâtre", "Échecs"].map((name) => {
     const gid = r.uuid();
-    groupRows.push({ id: gid, schoolId, yearId, name: `Club ${name}`, kind: "club", maxSize: 24 });
+    groupRows.push({ id: gid, yearId, name: `Club ${name}`, kind: "club", maxSize: 24 });
     return gid;
   });
   const garderie = r.uuid();
-  groupRows.push({ id: garderie, schoolId, yearId, name: "Garderie du soir", kind: "garderie", maxSize: 40 });
+  groupRows.push({ id: garderie, yearId, name: "Garderie du soir", kind: "garderie", maxSize: 40 });
   await insertMany(db, s.studyGroup, groupRows);
 
   /* ----- Familles, élèves, liens, inscriptions ----- */
@@ -370,7 +376,6 @@ async function seedSchool(db: Db, spec: SchoolSpec) {
       const first = r.pick(ADULT_FIRST[sex]);
       persons.push({
         id: pid,
-        schoolId,
         civility: sex === "F" ? "Mme" : "M.",
         lastName,
         firstName: first,
@@ -401,7 +406,6 @@ async function seedSchool(db: Db, spec: SchoolSpec) {
       const mother_tongue = origin === "int" ? r.pick(["en", "it", "es", "de", "ar"]) : LANG[origin];
       students.push({
         id: sid,
-        schoolId,
         studentNumber: `${spec.code}-${String(studentNo).padStart(4, "0")}`,
         lastName: familyName.toUpperCase(),
         firstNames: r.pick(FIRST[sex][origin]),
@@ -418,7 +422,6 @@ async function seedSchool(db: Db, spec: SchoolSpec) {
       const isSecondary = cls.track !== null;
       enrollments.push({
         id: r.uuid(),
-        schoolId,
         studentId: sid,
         yearId,
         levelId: levelIds.get(cls.level)!,
@@ -433,11 +436,10 @@ async function seedSchool(db: Db, spec: SchoolSpec) {
 
       // Liens responsables.
       const residence = separated ? "alternee" : "principale";
-      links.push({ id: r.uuid(), schoolId, studentId: sid, personId: mother, relationship: "mere", residence, contactOrder: 1, emergencyContact: true, isPayer: true, payerSharePct: separated || !father ? (father ? 50 : 100) : 100 });
+      links.push({ id: r.uuid(), studentId: sid, personId: mother, relationship: "mere", residence, contactOrder: 1, emergencyContact: true, isPayer: true, payerSharePct: separated || !father ? (father ? 50 : 100) : 100 });
       if (father) {
         links.push({
           id: r.uuid(),
-          schoolId,
           studentId: sid,
           personId: father,
           relationship: "pere",
@@ -458,18 +460,18 @@ async function seedSchool(db: Db, spec: SchoolSpec) {
 
       // Groupes.
       if (isSecondary && cls.level !== "6E") {
-        groupMemberships.push({ id: r.uuid(), schoolId, groupId: r.chance(0.65) ? lv2Groups.Espagnol : lv2Groups.Allemand, studentId: sid, startsOn: "2026-09-01" });
+        groupMemberships.push({ id: r.uuid(), groupId: r.chance(0.65) ? lv2Groups.Espagnol : lv2Groups.Allemand, studentId: sid, startsOn: "2026-09-01" });
       }
-      if (r.chance(0.2)) groupMemberships.push({ id: r.uuid(), schoolId, groupId: r.pick(clubs), studentId: sid, startsOn: "2026-09-15" });
-      if (!isSecondary && r.chance(0.25)) groupMemberships.push({ id: r.uuid(), schoolId, groupId: garderie, studentId: sid, startsOn: "2026-09-01" });
+      if (r.chance(0.2)) groupMemberships.push({ id: r.uuid(), groupId: r.pick(clubs), studentId: sid, startsOn: "2026-09-15" });
+      if (!isSecondary && r.chance(0.25)) groupMemberships.push({ id: r.uuid(), groupId: garderie, studentId: sid, startsOn: "2026-09-01" });
 
       // Consentements (historisés) : SMS seulement avec accord explicite.
       for (const kind of ["droit_image", "sorties_scolaires", "transport", "soins_urgence", "sms"] as const) {
         const granted = kind === "soins_urgence" ? true : kind === "sms" ? r.chance(0.7) : r.chance(0.9);
         if (r.chance(0.08)) {
-          consents.push({ id: r.uuid(), schoolId, studentId: sid, kind, granted: !granted, signedBy: mother, signedAt: new Date("2026-06-20T10:00:00Z") });
+          consents.push({ id: r.uuid(), studentId: sid, kind, granted: !granted, signedBy: mother, signedAt: new Date("2026-06-20T10:00:00Z") });
         }
-        consents.push({ id: r.uuid(), schoolId, studentId: sid, kind, granted, signedBy: mother, signedAt: new Date("2026-08-28T09:00:00Z") });
+        consents.push({ id: r.uuid(), studentId: sid, kind, granted, signedBy: mother, signedAt: new Date("2026-08-28T09:00:00Z") });
       }
 
       // Santé (fictive), chiffrée.
@@ -478,7 +480,6 @@ async function seedSchool(db: Db, spec: SchoolSpec) {
       if (allergy || r.chance(0.06)) {
         health.push({
           studentId: sid,
-          schoolId,
           hasAlert: allergy,
           detailsEnc: seal({
             bloodGroup: r.chance(0.5) ? r.pick(["A+", "O+", "B+", "AB+", "O-"]) : null,
@@ -492,9 +493,9 @@ async function seedSchool(db: Db, spec: SchoolSpec) {
           }),
         });
       }
-      if (pai) plans.push({ id: r.uuid(), schoolId, studentId: sid, kind: "PAI", startsOn: "2026-09-10", accommodations: "Trousse d'urgence suivie en sortie scolaire ; repas adapté.", detailsEnc: seal({ protocol: "Protocole signé par le médecin scolaire (fictif)." }) });
-      if (r.chance(0.035)) plans.push({ id: r.uuid(), schoolId, studentId: sid, kind: "PAP", startsOn: "2026-09-20", accommodations: r.pick(["Tiers temps aux évaluations, police agrandie.", "Consignes reformulées à l'oral, place au premier rang.", "Usage de l'ordinateur pour l'écrit."]), detailsEnc: seal({ diagnosis: r.pick(["Dyslexie", "Dyspraxie", "TDAH"]) }) });
-      if (r.chance(0.01)) plans.push({ id: r.uuid(), schoolId, studentId: sid, kind: "PPS", startsOn: "2026-09-01", accommodations: "Accompagnement AESH 12 h/semaine ; tiers temps.", detailsEnc: seal({ notification: "Notification MDPH (fictive)." }) });
+      if (pai) plans.push({ id: r.uuid(), studentId: sid, kind: "PAI", startsOn: "2026-09-10", accommodations: "Trousse d'urgence suivie en sortie scolaire ; repas adapté.", detailsEnc: seal({ protocol: "Protocole signé par le médecin scolaire (fictif)." }) });
+      if (r.chance(0.035)) plans.push({ id: r.uuid(), studentId: sid, kind: "PAP", startsOn: "2026-09-20", accommodations: r.pick(["Tiers temps aux évaluations, police agrandie.", "Consignes reformulées à l'oral, place au premier rang.", "Usage de l'ordinateur pour l'écrit."]), detailsEnc: seal({ diagnosis: r.pick(["Dyslexie", "Dyspraxie", "TDAH"]) }) });
+      if (r.chance(0.01)) plans.push({ id: r.uuid(), studentId: sid, kind: "PPS", startsOn: "2026-09-01", accommodations: "Accompagnement AESH 12 h/semaine ; tiers temps.", detailsEnc: seal({ notification: "Notification MDPH (fictive)." }) });
     }
   }
 
@@ -512,7 +513,14 @@ async function seedSchool(db: Db, spec: SchoolSpec) {
     const pr = persons.find((x) => x.id === parentPersona)!;
     const uid = r.uuid();
     await db.insert(s.appUser).values({ id: uid, email: pr.email!, displayName: `${pr.firstName} ${pr.lastName}` });
-    memberships.push({ id: r.uuid(), userId: uid, schoolId, role: "parent", personId: pr.id, demoLabel: "Parent (fratrie)" });
+    memberships.push({ id: r.uuid(), userId: uid, role: "parent", personId: pr.id, demoLabel: "Parent (fratrie)" });
   }
   await insertMany(db, s.membership, memberships);
+
+  await seedTimetableAndAttendance(db, r, rng, {
+    classes: classRows.map((c) => ({ id: c.id!, primary: classes.find((k) => k.id === c.id)!.track === null, room: c.room ?? null })),
+    teachings: teachingRows.map((t) => ({ classId: t.classId, staffId: t.staffId, subject: t.subject, weeklyHours: t.weeklyHours })),
+    enrollments: enrollments.map((e) => ({ studentId: e.studentId, classId: e.classId! })),
+    personaTeacherId: bySubject.get("Français")?.[0],
+  });
 }

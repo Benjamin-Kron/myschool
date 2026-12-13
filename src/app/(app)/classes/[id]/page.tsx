@@ -29,7 +29,7 @@ async function ClassView({ params }: { params: PageProps<"/classes/[id]">["param
         <span className="badge badge-mu">{cls.size} élèves</span>
         {cls.mainTeacher && <span className="badge badge-ac">PP : {cls.mainTeacher}</span>}
       </PageHeader>
-      <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.4fr_1fr]">
         <Section title="Élèves">
           <table className="tbl">
             <thead><tr><th>Élève</th><th>Parcours</th><th>Âge</th><th>Suivi</th></tr></thead>

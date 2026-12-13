@@ -7,7 +7,7 @@ Vie scolaire, dossiers élèves et familles pour un établissement du réseau **
 ```bash
 npm install
 npm run dev        # http://localhost:3000 — base PGlite en mémoire, données fictives, connexion par profil
-npm test           # règles métier + droits de la base (RLS)
+npm test           # règles métier + base de démonstration
 npm run typecheck
 ```
 
@@ -29,7 +29,7 @@ Avec une vraie base : `npm run db:migrate`, puis `npm run db:seed` pour charger 
 | Chemin | Rôle |
 |---|---|
 | `src/app` | Écrans (Next.js App Router) : connexion, accueil par rôle, élèves, dossier élève, classes, journal d’audit. |
-| `src/db/schema.ts`, `drizzle/` | Modèle de données et migrations SQL, dont `0001_rls.sql` (droits du rôle applicatif). |
+| `src/db/schema.ts`, `drizzle/` | Modèle de données et migrations SQL (un seul établissement ; journal d’audit et consentements en insertion seule). |
 | `src/db/seed.ts` | Données de démonstration fictives et déterministes (~500 élèves, 22 classes). |
 | `src/lib/dal.ts`, `src/lib/data/` | Accès aux données : utilisateur vérifié à chaque requête, périmètre par rôle, audit. |
 | `src/lib/rules/` | Règles métier testées : appel et absences, moyennes et bulletins, charge de travail, service et remplacements, familles et consentements, matrice d’accès. |
@@ -38,4 +38,4 @@ Avec une vraie base : `npm run db:migrate`, puis `npm run db:seed` pour charger 
 
 ## Où en est-on
 
-Jalon 1, première partie : socle, dossier élève (identité, scolarité, responsables et droits, consentements, groupes), santé à accès restreint et journalisé, classes. Suite : appel, absences et justificatifs, tableau de bord vie scolaire, import CSV. Voir `docs/decisions.md`.
+Jalon 1 : socle, dossier élève (identité, scolarité, responsables et droits, consentements, groupes, absences et retards), santé à accès restreint et journalisé, classes, emploi du temps, appel (par séance au second degré, par demi-journée au premier degré), tableau de bord vie scolaire (appels du jour, absences et retards, justificatifs, seuil de signalement). Suite : import CSV, notes et bulletins. Voir `docs/decisions.md`.

@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import * as s from "@/db/schema";
 import type { Tx } from "@/db/client";
-import { asViewer, type Viewer } from "@/lib/dal";
+import { type Viewer } from "@/lib/dal";
+import { transaction } from "@/db/client";
 import { can, seesWholeSchool } from "@/lib/rules/access";
 import { currentConsent, custodyWarning, type GuardianLink } from "@/lib/rules/privacy";
 import { today } from "@/lib/format";
@@ -28,7 +29,7 @@ async function scopeStudentIds(tx: Tx, v: Viewer): Promise<SQL | undefined> {
 export type StudentListItem = Awaited<ReturnType<typeof listStudents>>["rows"][number];
 
 export async function listStudents(v: Viewer, opts: { q?: string; classId?: string }) {
-  return asViewer(v, async (tx) => {
+  return transaction(async (tx) => {
     const scope = await scopeStudentIds(tx, v);
     const q = opts.q?.trim();
     const where = and(
@@ -73,7 +74,7 @@ export async function listStudents(v: Viewer, opts: { q?: string; classId?: stri
 
 export async function getStudentFile(v: Viewer, id: string) {
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
-  return asViewer(v, async (tx) => {
+  return transaction(async (tx) => {
     const scope = await scopeStudentIds(tx, v);
     const [st] = await tx
       .select({

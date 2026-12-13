@@ -5,15 +5,15 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1797190124361,
+      "when": 1797191984783,
       "tag": "0000_socle",
       "breakpoints": true
     },
     {
       "idx": 1,
       "version": "7",
-      "when": 1797190124965,
-      "tag": "0001_rls",
+      "when": 1797191985653,
+      "tag": "0001_journal_append_only",
       "breakpoints": true
     }
   ]
