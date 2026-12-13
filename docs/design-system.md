@@ -1,6 +1,6 @@
 # Design system v1
 
-Défini dans `prototype/design.css`. L’application réelle reprend les mêmes jetons (variables CSS, puis thème Tailwind).
+Défini dans `public/prototype/design.css`. L’application réelle reprend les mêmes jetons (variables CSS, puis thème Tailwind).
 
 ## Principes
 - Interface calme et lisible pour un usage toute la journée : fond légèrement bleuté, cartes blanches, une seule couleur d’action.

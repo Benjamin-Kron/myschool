@@ -1,0 +1,104 @@
+@import "tailwindcss";
+
+/* MySchool — design system v1 (mêmes jetons que public/prototype/design.css, docs/design-system.md). */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root {
+  --bg: #f5f6fb; --bg2: #eef0f7; --cd: #ffffff; --tx: #141a2b; --mu: #636c80; --ln: #e3e6ef; --ln2: #d3d8e4;
+  --ac: #3b4fd8; --ac2: #2a3bb5; --acs: #eceefe; --sel: #eef0ff;
+  --bi: #2f6fe0; --bis: #e8f0fd; --bf: #d6406a; --bfs: #fdecf1;
+  --ok: #14804a; --oks: #e6f6ed; --wa: #b4690e; --was: #fdf3e2; --ko: #c8364f; --kos: #fdebee;
+  --sh: 0 1px 2px rgba(20,26,43,.05), 0 4px 16px rgba(20,26,43,.05);
+  --sh2: 0 10px 30px rgba(42,59,181,.12);
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #0c1020; --bg2: #121730; --cd: #151b33; --tx: #e8ebf7; --mu: #9aa3bd; --ln: #252d4a; --ln2: #323b5c;
+  --ac: #8b9bff; --ac2: #a9b5ff; --acs: #1f2750; --sel: #1d2550;
+  --bi: #7aa7ff; --bis: #17264a; --bf: #ff8aa8; --bfs: #3a1828;
+  --ok: #4ad08a; --oks: #12301f; --wa: #f5b84a; --was: #33260f; --ko: #ff8597; --kos: #3a1820;
+  --sh: 0 1px 2px rgba(0,0,0,.3), 0 6px 20px rgba(0,0,0,.25); --sh2: 0 10px 30px rgba(0,0,0,.4);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-bg2: var(--bg2);
+  --color-card: var(--cd);
+  --color-ink: var(--tx);
+  --color-muted: var(--mu);
+  --color-line: var(--ln);
+  --color-line2: var(--ln2);
+  --color-accent: var(--ac);
+  --color-accent2: var(--ac2);
+  --color-accent-soft: var(--acs);
+  --color-sel: var(--sel);
+  --color-bi: var(--bi);
+  --color-bi-soft: var(--bis);
+  --color-bf: var(--bf);
+  --color-bf-soft: var(--bfs);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--oks);
+  --color-warn: var(--wa);
+  --color-warn-soft: var(--was);
+  --color-danger: var(--ko);
+  --color-danger-soft: var(--kos);
+  --font-sans: var(--font-inter), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --radius-card: 14px;
+  --radius-ctl: 9px;
+  --shadow-card: var(--sh);
+  --shadow-lift: var(--sh2);
+}
+
+html { background: var(--bg); }
+body {
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--tx);
+  font-size: 14px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  background-image: radial-gradient(1200px 400px at 10% -10%, var(--acs), transparent 70%);
+  background-repeat: no-repeat;
+}
+
+@layer components {
+  .card { @apply rounded-card border border-line bg-card p-5 shadow-card; }
+  .h1 { @apply text-2xl font-bold tracking-tight text-ink; }
+  .h2 { @apply text-base font-semibold text-ink; }
+  .eyebrow { @apply text-xs font-semibold uppercase tracking-wider text-muted; }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-ctl bg-accent px-3.5 py-2 text-sm font-semibold text-white shadow-card
+      transition hover:bg-accent2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50;
+  }
+  :root[data-theme="dark"] .btn { color: #0c1020; }
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-ctl border border-line bg-card px-3 py-1.5 text-sm font-medium text-ink
+      transition hover:border-line2 hover:bg-bg2 focus-visible:outline-2 focus-visible:outline-accent;
+  }
+  .input {
+    @apply w-full rounded-ctl border border-line bg-card px-3 py-2 text-sm text-ink placeholder:text-muted
+      focus:border-accent focus:outline-none focus:ring-3 focus:ring-accent-soft;
+  }
+  .badge { @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold; }
+  .badge-ok { @apply bg-ok-soft text-ok; }
+  .badge-warn { @apply bg-warn-soft text-warn; }
+  .badge-ko { @apply bg-danger-soft text-danger; }
+  .badge-bi { @apply bg-bi-soft text-bi; }
+  .badge-bf { @apply bg-bf-soft text-bf; }
+  .badge-mu { @apply bg-bg2 text-muted; }
+  .badge-ac { @apply bg-accent-soft text-accent; }
+  .tbl { @apply w-full border-collapse text-sm; }
+  .tbl th { @apply border-b border-line px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-muted; }
+  .tbl td { @apply border-b border-line px-3 py-2.5 align-middle; }
+  .tbl tbody tr:hover { @apply bg-sel; }
+  .tbl tbody tr:last-child td { @apply border-b-0; }
+  .kv { @apply grid grid-cols-[minmax(120px,38%)_1fr] gap-x-4 gap-y-2 text-sm; }
+  .kv dt { @apply text-muted; }
+  .kv dd { @apply font-medium text-ink; }
+  .alert { @apply flex gap-3 rounded-ctl border px-3.5 py-3 text-sm; }
+  .alert-warn { @apply border-warn/30 bg-warn-soft text-warn; }
+  .alert-ko { @apply border-danger/30 bg-danger-soft text-danger; }
+  .alert-info { @apply border-accent/25 bg-accent-soft text-accent; }
+  .skeleton { @apply animate-pulse rounded-ctl bg-bg2; }
+}
