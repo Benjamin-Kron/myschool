@@ -32,7 +32,24 @@ export const ORIGIN_LABEL: Record<(typeof s.absenceOriginEnum.enumValues)[number
 const nowIso = () => `${today()}T${nowTime()}`;
 
 export function manageAttendance(v: Viewer) {
-  return v.role === "direction" || v.role === "vie_scolaire";
+  return v.role === "admin";
+}
+
+/** Classe actuelle d'un élève. */
+export async function classOfStudent(studentId: string) {
+  const [row] = await transaction((tx) =>
+    tx
+      .select({ id: s.schoolClass.id, name: s.schoolClass.name })
+      .from(s.enrollment)
+      .innerJoin(s.schoolClass, eq(s.schoolClass.id, s.enrollment.classId))
+      .where(and(eq(s.enrollment.studentId, studentId), isNull(s.enrollment.endsOn))),
+  );
+  return row ?? null;
+}
+
+/** Cours d'une classe sur une journée (vue élève : pas d'état d'appel). */
+export async function classDay(classId: string, day: string) {
+  return seances(and(eq(s.seance.classId, classId), eq(s.seance.weekday, weekday(day))));
 }
 
 /* ------------------------------------------------------------------ */

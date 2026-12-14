@@ -19,14 +19,12 @@ export default function Page() {
 
 async function Classes() {
   const v = await getViewer();
-  requireRole(v, ["direction", "vie_scolaire", "infirmerie", "comptabilite", "professeur"]);
+  requireRole(v, ["admin", "professeur"]);
   const classes = await listClasses(v);
   const stages = [...new Set(classes.map((c) => c.stage))];
   return (
     <>
-      <PageHeader eyebrow="Structure" title={v.role === "professeur" ? "Mes classes" : "Classes"}>
-        <span className="badge badge-mu">{classes.length} classes</span>
-      </PageHeader>
+      <PageHeader title={v.role === "professeur" ? "Mes classes" : "Classes"} />
       <div className="flex flex-col gap-6">
         {stages.map((stage) => (
           <section key={stage}>
@@ -38,12 +36,7 @@ async function Classes() {
                     <b className="text-lg text-ink">{c.name}</b>
                     <span className="ml-auto text-sm font-semibold text-muted tabular-nums">{c.size} élèves</span>
                   </div>
-                  <div className="text-sm text-muted">{c.mainTeacher ?? "—"} · salle {c.room}</div>
-                  <div className="flex flex-wrap gap-1">
-                    {c.bfi > 0 && <span className="badge badge-bf">BFI {c.bfi}</span>}
-                    {c.bi > 0 && <span className="badge badge-bi">BI {c.bi}</span>}
-                    {v.role !== "comptabilite" && c.alerts > 0 && <span className="badge badge-ko">{c.alerts} alerte{c.alerts > 1 ? "s" : ""} santé</span>}
-                  </div>
+                  <div className="text-sm text-muted">{c.mainTeacher ?? "—"}</div>
                 </Link>
               ))}
             </div>

@@ -21,7 +21,7 @@ export default function Page() {
 
 async function Journal() {
   const v = await getViewer();
-  requireRole(v, ["direction"]);
+  requireRole(v, ["admin"]);
   const rows = await listAudit();
   return (
     <>

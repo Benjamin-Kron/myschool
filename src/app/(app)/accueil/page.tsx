@@ -1,137 +1,284 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Kpi, PageHeader, TableSkeleton } from "@/components/ui";
-import { getViewer } from "@/lib/dal";
-import { schoolStats, teacherOverview } from "@/lib/data/classes";
-import { listStudents } from "@/lib/data/students";
-import { ROLE_LABEL } from "@/lib/rules/access";
-import { serviceOverload } from "@/lib/rules/staffing";
-import { teacherDay } from "@/lib/data/attendance";
-import { DayNav, StateBadge } from "@/components/attendance";
-import { hourLabel, isIsoDay, lastSchoolDay, mondayOf, today } from "@/lib/calendar";
+import { PageHeader, TableSkeleton } from "@/components/ui";
+import { DayNav, KindBadge, StateBadge, StatusBadge } from "@/components/attendance";
+import { getViewer, type Viewer } from "@/lib/dal";
+import { classDay, classOfStudent, schoolDayOverview, studentAttendance, teacherDay } from "@/lib/data/attendance";
+import { listPayers } from "@/lib/data/families";
+import { absenceRightsOf, listStudents } from "@/lib/data/students";
+import { hourLabel, isIsoDay, lastSchoolDay, longDay, today } from "@/lib/calendar";
 
 export const metadata: Metadata = { title: "Accueil" };
 
+type SP = PageProps<"/accueil">["searchParams"];
+
 export default function Page(props: PageProps<"/accueil">) {
   return (
-    <Suspense fallback={<><div className="skeleton mb-6 h-10 w-72" /><TableSkeleton rows={4} /></>}>
-      <Dashboard searchParams={props.searchParams} />
+    <Suspense fallback={<><div className="skeleton mb-6 h-10 w-72" /><TableSkeleton rows={6} /></>}>
+      <Home searchParams={props.searchParams} />
     </Suspense>
   );
 }
 
-async function Dashboard({ searchParams }: { searchParams: PageProps<"/accueil">["searchParams"] }) {
+async function Home({ searchParams }: { searchParams: SP }) {
   const v = await getViewer();
   const sp = await searchParams;
   const day = isIsoDay(sp.date) ? sp.date : lastSchoolDay(today());
   return (
     <>
-      <PageHeader eyebrow={ROLE_LABEL[v.role]} title={`Bonjour ${v.displayName.split(" ")[0]}`} />
       {sp.refus && <div className="alert alert-warn mb-4" role="status"><b>!</b><span>Cette page n&apos;est pas accessible avec votre profil.</span></div>}
-      {v.role === "professeur" ? <TeacherHome day={day} /> : v.role === "parent" ? <ParentHome /> : <SchoolHome />}
+      {v.role === "admin" && <AdminHome day={day} all={sp.appels === "tous"} />}
+      {v.role === "professeur" && <TeacherHome v={v} day={day} />}
+      {v.role === "eleve" && <StudentHome v={v} day={day} />}
+      {v.role === "parent" && <ParentHome v={v} />}
+      {v.role === "comptabilite" && <AccountingHome q={typeof sp.q === "string" ? sp.q : ""} />}
     </>
   );
 }
 
-async function SchoolHome() {
-  const v = await getViewer();
-  const st = await schoolStats();
+const firstName = (v: Viewer) => v.displayName.split(" ")[0];
+
+/* ------------------------------------------------------------------ */
+/* Administration · CPE : la journée en un coup d'œil                  */
+/* ------------------------------------------------------------------ */
+
+async function AdminHome({ day, all }: { day: string; all: boolean }) {
+  const { slots, absentTeachers, students } = await schoolDayOverview(day);
+  const expected = slots.filter((x) => x.state !== "prof_absent");
+  const done = expected.filter((x) => x.state === "fait").length;
+  const missing = slots.filter((x) => x.state === "non_fait");
+  const shown = all ? slots : slots.filter((x) => x.state === "non_fait" || x.state === "en_cours" || x.state === "prof_absent");
+  const absents = students.filter((g) => g.kind === "absence").length;
+
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <Kpi label="Élèves inscrits" value={st.students} hint={`${st.classes} classes · PS → Terminale`} tone="ac" />
-      <Kpi label="Parcours" value={<span><span className="text-bi">{st.bi}</span> <span className="text-base text-muted">BI</span> · <span className="text-bf">{st.bfi}</span> <span className="text-base text-muted">BFI</span></span>} hint="À partir de la 6e" />
-      <Kpi label="Enseignants" value={st.teachers} hint="Premier et second degré" />
-      {v.role !== "comptabilite" && <Kpi label="Alertes santé" value={st.health_alerts} hint={`${st.plans} dispositifs PAI, PAP ou PPS actifs`} tone="warn" />}
-      <Kpi label="Gardes alternées" value={st.shared_custody} hint="Avertissement avant tout envoi" />
-      <Kpi label="Sans accord SMS" value={st.no_sms} hint="Aucun SMS ne leur sera envoyé" tone="ko" />
-    </div>
+    <>
+      <PageHeader title="Aujourd'hui">
+        <DayNav day={day} base="/accueil" />
+      </PageHeader>
+
+      <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Stat label="Appels faits" value={`${done} / ${expected.length}`} />
+        <Stat label="Appels non faits" value={missing.length} tone={missing.length ? "text-danger" : "text-ok"} />
+        <Stat label="Élèves absents" value={absents} />
+        <Stat label="Retards" value={students.length - absents} />
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <section>
+          <div className="mb-2 flex items-center gap-2">
+            <h2 className="h2">{all ? "Tous les appels" : "Appels à suivre"}</h2>
+            <Link className="ml-auto text-sm" href={all ? `/accueil?date=${day}` : `/accueil?date=${day}&appels=tous`}>
+              {all ? "Seulement ceux à suivre" : `Voir les ${slots.length} appels`}
+            </Link>
+          </div>
+          <div className="card p-0">
+            {shown.length === 0 ? (
+              <p className="p-4 text-sm text-muted">Rien à signaler : tous les appels terminés sont faits.</p>
+            ) : (
+              <table className="tbl">
+                <tbody>
+                  {shown.map((x) => (
+                    <tr key={x.id}>
+                      <td className="w-16 whitespace-nowrap text-muted">{hourLabel(x.startsAt)}</td>
+                      <td><Link href={`/appel/${x.id}?date=${day}`} className="font-semibold">{x.className}</Link> <span className="text-muted">· {x.subject}</span></td>
+                      <td className="hidden text-muted sm:table-cell">{x.teacher}</td>
+                      <td className="text-right"><StateBadge state={x.state} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+          {absentTeachers.length > 0 && (
+            <p className="mt-3 text-sm text-muted">
+              Professeurs absents : {absentTeachers.map((t) => `${t.name} (${t.reason ?? "—"})`).join(", ")}.
+            </p>
+          )}
+        </section>
+
+        <section>
+          <div className="mb-2 flex items-center gap-2">
+            <h2 className="h2">Absents et retards</h2>
+            <Link className="ml-auto text-sm" href={`/absences?du=${day}&au=${day}&statut=tous`}>Justifier →</Link>
+          </div>
+          <div className="card p-0">
+            {students.length === 0 ? (
+              <p className="p-4 text-sm text-muted">Aucune absence ni retard.</p>
+            ) : (
+              <div className="max-h-[540px] overflow-auto">
+                <table className="tbl">
+                  <tbody>
+                    {students.map((g) => (
+                      <tr key={g.key}>
+                        <td className="w-16 whitespace-nowrap text-muted">{g.className}</td>
+                        <td><Link href={`/eleves/${g.studentId}`} className="font-semibold">{g.name}</Link></td>
+                        <td className="text-right"><KindBadge kind={g.kind} minutes={g.minutesLate} /></td>
+                        <td className="hidden w-32 text-right sm:table-cell"><StatusBadge status={g.status} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
+    </>
   );
 }
 
-async function TeacherHome({ day }: { day: string }) {
-  const v = await getViewer();
-  const [o, slots] = await Promise.all([teacherOverview(v), teacherDay(v, day)]);
-  if (!o) return null;
-  const load = serviceOverload({ id: o.me.id, subjects: o.me.subjects, maxHours: o.me.maxHours }, o.rows.map((r) => ({ staffId: o.me.id, weeklyHours: r.hours })));
-  const todo = slots.filter((x) => x.state === "non_fait" || x.state === "en_cours");
-  const isToday = day === today();
+/* ------------------------------------------------------------------ */
+/* Professeur : ses cours du jour et les appels                         */
+/* ------------------------------------------------------------------ */
+
+async function TeacherHome({ v, day }: { v: Viewer; day: string }) {
+  const slots = await teacherDay(v, day);
+  const todo = slots.filter((x) => x.state === "non_fait" || x.state === "en_cours").length;
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-4">
-      <Kpi label={isToday ? "Cours aujourd'hui" : "Cours ce jour"} value={slots.length} hint={slots.length ? `${hourLabel(slots[0].startsAt)} → ${hourLabel(slots[slots.length - 1].endsAt)}` : "Pas de cours"} tone="ac" />
-      <Kpi label="Appels à faire" value={todo.length} hint={todo.length ? "Séances commencées ou terminées sans appel" : "Tout est à jour"} tone={todo.length ? "ko" : "ok"} />
-      <Kpi label="Service hebdomadaire" value={`${load.hours} h`} hint={load.max ? `Maximum ${load.max} h` : undefined} tone={load.over ? "ko" : undefined} />
-      <Kpi label="Professeur principal" value={o.mainOf.map((c) => c.name).join(", ") || "—"} hint={o.me.subjects.join(", ")} />
-
-      <section className="card min-w-0 lg:col-span-4">
-        <div className="mb-3 flex flex-wrap items-center gap-3">
-          <h2 className="h2">Cours du jour</h2>
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            <DayNav day={day} base="/accueil" />
-            <Link className="btn-ghost" href={`/emploi-du-temps?semaine=${mondayOf(day)}`}>Emploi du temps</Link>
+    <>
+      <PageHeader title={`Bonjour ${firstName(v)}`}>
+        <DayNav day={day} base="/accueil" />
+      </PageHeader>
+      <p className="mb-4 text-sm text-muted">
+        {slots.length === 0 ? "Pas de cours ce jour-là." : `${slots.length} cours · ${todo ? `${todo} appel${todo > 1 ? "s" : ""} à faire` : "appels à jour"}`}
+      </p>
+      <div className="flex flex-col gap-2">
+        {slots.map((x) => (
+          <div key={x.id} className="card flex flex-wrap items-center gap-x-4 gap-y-2 p-4">
+            <div className="w-24 font-semibold text-ink">{hourLabel(x.startsAt)}–{hourLabel(x.endsAt)}</div>
+            <div className="min-w-0 flex-1">
+              <Link href={`/classes/${x.classId}`} className="font-semibold">{x.className}</Link>
+              <span className="text-muted"> · {x.subject}{x.room ? ` · ${x.room}` : ""}</span>
+              {x.state === "fait" && (x.absents > 0 || x.retards > 0) && (
+                <div className="text-xs text-muted">{x.absents} absent{x.absents > 1 ? "s" : ""} · {x.retards} retard{x.retards > 1 ? "s" : ""}</div>
+              )}
+            </div>
+            <StateBadge state={x.state} />
+            {x.takesRollCall && x.state !== "a_venir" && (
+              <Link className={x.state === "fait" ? "btn-ghost" : "btn"} href={`/appel/${x.id}?date=${day}`}>
+                {x.state === "fait" ? "Modifier l'appel" : "Faire l'appel"}
+              </Link>
+            )}
           </div>
-        </div>
-        {slots.length === 0 ? (
-          <p className="text-sm text-muted">Aucun cours {isToday ? "aujourd'hui" : "ce jour-là"}.</p>
-        ) : (
-          <table className="tbl">
-            <thead><tr><th>Heure</th><th>Cours</th><th className="hidden sm:table-cell">Salle</th><th className="hidden sm:table-cell">Appel</th><th className="text-right"><span className="sm:hidden">Appel</span><span className="hidden sm:inline">Action</span></th></tr></thead>
-            <tbody>
-              {slots.map((x) => (
-                <tr key={x.id}>
-                  <td className="font-semibold whitespace-nowrap">{hourLabel(x.startsAt)}–{hourLabel(x.endsAt)}</td>
-                  <td><Link href={`/classes/${x.classId}`}>{x.className}</Link> <span className="text-muted">· {x.subject}</span></td>
-                  <td className="hidden sm:table-cell">{x.room ?? "—"}</td>
-                  <td className="hidden sm:table-cell">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <StateBadge state={x.state} />
-                      {x.state === "fait" && (x.absents > 0 || x.retards > 0) && <span className="text-xs text-muted">{x.absents} abs. · {x.retards} ret.</span>}
-                    </div>
-                  </td>
-                  <td className="text-right">
-                    <div className="mb-1 sm:hidden"><StateBadge state={x.state} /></div>
-                    {x.takesRollCall && x.state !== "a_venir" && (
-                      <Link className={x.state === "fait" ? "btn-ghost" : "btn"} href={`/appel/${x.id}?date=${day}`}>{x.state === "fait" ? "Modifier" : "Faire l'appel"}</Link>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </section>
+        ))}
+      </div>
+    </>
+  );
+}
 
-      <div className="card min-w-0 lg:col-span-4">
-        <h2 className="h2 mb-3">Mes enseignements</h2>
+/* ------------------------------------------------------------------ */
+/* Élève : ses cours du jour et ses absences                           */
+/* ------------------------------------------------------------------ */
+
+async function StudentHome({ v, day }: { v: Viewer; day: string }) {
+  if (!v.studentId) return null;
+  const cls = await classOfStudent(v.studentId);
+  const [slots, att] = await Promise.all([cls ? classDay(cls.id, day) : [], studentAttendance(v.studentId, "2026-09-01")]);
+  const mine = att.groups.filter((g) => g.day === day);
+  return (
+    <>
+      <PageHeader eyebrow={cls?.name} title={`Bonjour ${firstName(v)}`}>
+        <DayNav day={day} base="/accueil" />
+      </PageHeader>
+      {mine.map((g) => (
+        <div key={g.key} className="alert alert-warn mb-3"><b>!</b><span>{g.kind === "absence" ? "Absent(e)" : `En retard (${g.minutesLate} min)`} {longDay(day)} · <StatusBadge status={g.status} /></span></div>
+      ))}
+      <div className="flex flex-col gap-2">
+        {slots.map((x) => (
+          <div key={x.id} className="card flex flex-wrap items-center gap-x-4 gap-y-1 p-4">
+            <div className="w-24 font-semibold text-ink">{hourLabel(x.startsAt)}–{hourLabel(x.endsAt)}</div>
+            <div className="min-w-0 flex-1"><b className="text-ink">{x.subject === "Classe" ? "En classe" : x.subject}</b> <span className="text-muted">· {x.teacher}{x.room ? ` · ${x.room}` : ""}</span></div>
+          </div>
+        ))}
+        {slots.length === 0 && <p className="text-sm text-muted">Pas de cours ce jour-là.</p>}
+      </div>
+      <Link href="/absences" className="card mt-6 flex flex-wrap items-center gap-4 p-4 no-underline hover:border-accent">
+        <span className="h2">Mes absences</span>
+        <span className="text-sm text-muted">{att.absenceHalfDays} demi-journée{att.absenceHalfDays > 1 ? "s" : ""} d&apos;absence · {att.retards} retard{att.retards > 1 ? "s" : ""} depuis la rentrée</span>
+        <span className="ml-auto text-sm text-accent">Voir →</span>
+      </Link>
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Parent : ses enfants                                                */
+/* ------------------------------------------------------------------ */
+
+async function ParentHome({ v }: { v: Viewer }) {
+  const [{ rows }, allowed] = await Promise.all([listStudents(v, {}), absenceRightsOf(v.personId ?? "")]);
+  const atts = await Promise.all(rows.map((k) => (allowed.has(k.id) ? studentAttendance(k.id, "2026-09-01") : null)));
+  return (
+    <>
+      <PageHeader title={`Bonjour ${firstName(v)}`} />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {rows.map((k, i) => {
+          const a = atts[i];
+          return (
+            <Link key={k.id} href={`/eleves/${k.id}`} className="card flex flex-col gap-2 no-underline transition hover:border-accent">
+              <div className="eyebrow">{k.className}</div>
+              <div className="text-lg font-semibold text-ink">{k.firstNames} {k.lastName}</div>
+              {a && <div className="text-sm text-muted">
+                {a.absenceHalfDays} demi-journée{a.absenceHalfDays > 1 ? "s" : ""} d&apos;absence · {a.retards} retard{a.retards > 1 ? "s" : ""} depuis la rentrée
+              </div>}
+              {a && a.pending > 0 && <span className="badge badge-warn self-start">{a.pending} absence{a.pending > 1 ? "s" : ""} à justifier</span>}
+            </Link>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Comptabilité : les familles payeuses                                */
+/* ------------------------------------------------------------------ */
+
+async function AccountingHome({ q }: { q: string }) {
+  const payers = await listPayers(q);
+  return (
+    <>
+      <PageHeader title="Familles">
+        <span className="text-sm text-muted">{payers.length} responsable{payers.length > 1 ? "s" : ""} payeur{payers.length > 1 ? "s" : ""}</span>
+      </PageHeader>
+      <form className="mb-4 flex gap-2" role="search">
+        <input className="input max-w-sm" name="q" defaultValue={q} placeholder="Nom du responsable ou de l'élève" aria-label="Rechercher" />
+        <button className="btn" type="submit">Rechercher</button>
+        {q && <Link href="/accueil" className="btn-ghost no-underline">Effacer</Link>}
+      </form>
+      <div className="card overflow-x-auto p-0">
         <table className="tbl">
-          <thead><tr><th>Classe</th><th>Matière</th><th>Heures / semaine</th></tr></thead>
+          <thead><tr><th>Responsable payeur</th><th className="hidden md:table-cell">Contact</th><th>Élèves</th></tr></thead>
           <tbody>
-            {o.rows.map((r) => (
-              <tr key={r.classId + r.subject}>
-                <td><Link href={`/classes/${r.classId}`}>{r.className}</Link></td>
-                <td>{r.subject}</td>
-                <td>{r.hours} h</td>
+            {payers.map((p) => (
+              <tr key={p.personId}>
+                <td className="font-semibold text-ink">{p.name}</td>
+                <td className="hidden text-sm text-muted md:table-cell">{p.phone}<br />{p.email}</td>
+                <td>
+                  <ul className="flex flex-col gap-0.5">
+                    {p.children.map((c) => (
+                      <li key={c.id}>
+                        <Link href={`/eleves/${c.id}`}>{c.name}</Link> <span className="text-muted">· {c.className}{c.share < 100 ? ` · part ${c.share} %` : ""}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </td>
               </tr>
             ))}
+            {payers.length === 0 && <tr><td colSpan={3} className="py-8 text-center text-muted">Aucun résultat.</td></tr>}
           </tbody>
         </table>
       </div>
-    </div>
+    </>
   );
 }
 
-async function ParentHome() {
-  const v = await getViewer();
-  const { rows } = await listStudents(v, {});
+function Stat({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) {
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      {rows.map((k) => (
-        <Link key={k.id} href={`/eleves/${k.id}`} className="card no-underline transition hover:border-accent">
-          <div className="eyebrow">{k.className}</div>
-          <div className="text-lg font-semibold text-ink">{k.firstNames} {k.lastName}</div>
-          <div className="text-sm text-muted">Voir le dossier, les responsables et les consentements</div>
-        </Link>
-      ))}
+    <div className="card p-4">
+      <div className={`text-2xl font-bold tracking-tight ${tone ?? "text-ink"}`}>{value}</div>
+      <div className="text-xs font-semibold text-muted">{label}</div>
     </div>
   );
 }

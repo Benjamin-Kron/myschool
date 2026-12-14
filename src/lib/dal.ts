@@ -20,6 +20,7 @@ export type Viewer = {
   schoolCode: string;
   staffId: string | null;
   personId: string | null;
+  studentId: string | null;
   demo: boolean;
   ephemeral: boolean;
 };
@@ -35,6 +36,7 @@ export const getViewer = cache(async (): Promise<Viewer> => {
       role: s.membership.role,
       staffId: s.membership.staffId,
       personId: s.membership.personId,
+      studentId: s.membership.studentId,
       schoolName: s.school.name,
       schoolCity: s.school.city,
       schoolCode: s.school.code,

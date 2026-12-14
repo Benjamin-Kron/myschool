@@ -31,15 +31,8 @@ const createdBy = () => uuid("created_by");
 /* Nomenclatures                                                       */
 /* ------------------------------------------------------------------ */
 
-export const roleEnum = pgEnum("role", [
-  "direction",
-  "vie_scolaire",
-  "infirmerie",
-  "professeur",
-  "parent",
-  "eleve",
-  "comptabilite",
-]);
+/** Cinq profils : administration (direction et CPE), professeur, élève, parent, comptabilité. */
+export const roleEnum = pgEnum("role", ["admin", "professeur", "eleve", "parent", "comptabilite"]);
 
 export const studentStatusEnum = pgEnum("student_status", [
   "candidat",

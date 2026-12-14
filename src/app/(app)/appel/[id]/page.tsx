@@ -25,7 +25,7 @@ async function RollCall({ params, searchParams }: { params: PageProps<"/appel/[i
   const v = await getViewer();
   const sheet = await getRollCallSheet(v, id, day);
   const { slot } = sheet;
-  const back = manageAttendance(v) ? { href: `/vie-scolaire?date=${day}`, label: "Vie scolaire" } : { href: `/accueil?date=${day}`, label: "Cours du jour" };
+  const back = manageAttendance(v) ? { href: `/accueil?date=${day}`, label: "Aujourd'hui" } : { href: `/accueil?date=${day}`, label: "Cours du jour" };
 
   return (
     <>

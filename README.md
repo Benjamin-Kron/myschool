@@ -2,6 +2,8 @@
 
 Vie scolaire, dossiers élèves et familles pour un établissement du réseau **AEFE** (enseignement français à l’étranger) d’environ 500 élèves, de la PS à la Terminale, avec les parcours **BI** et **BFI**. Un seul établissement pour l’instant.
 
+Cinq profils : **Administration · CPE** (appels du jour, absences et retards, élèves, classes), **Professeur** (cours du jour, appel, emploi du temps, ses classes), **Élève** (sa journée, son emploi du temps, ses absences), **Parent** (ses enfants : absences, coordonnées, autorisations) et **Comptabilité** (familles et responsables payeurs).
+
 ## Lancer en local
 
 ```bash
@@ -28,7 +30,7 @@ Avec une vraie base : `npm run db:migrate`, puis `npm run db:seed` pour charger 
 
 | Chemin | Rôle |
 |---|---|
-| `src/app` | Écrans (Next.js App Router) : connexion, accueil par rôle, élèves, dossier élève, classes, journal d’audit. |
+| `src/app` | Écrans (Next.js App Router) : connexion, accueil par rôle, absences, emploi du temps, appel, élèves, dossier élève, classes. |
 | `src/db/schema.ts`, `drizzle/` | Modèle de données et migrations SQL (un seul établissement ; journal d’audit et consentements en insertion seule). |
 | `src/db/seed.ts` | Données de démonstration fictives et déterministes (~500 élèves, 22 classes). |
 | `src/lib/dal.ts`, `src/lib/data/` | Accès aux données : utilisateur vérifié à chaque requête, périmètre par rôle, audit. |

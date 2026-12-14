@@ -1,5 +1,5 @@
 {
-  "id": "e95046ad-9661-49e0-84c6-e2c1a5d7bc3a",
+  "id": "c965f7f3-8035-45b7-9721-8b14747ce90b",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -2606,12 +2606,10 @@
       "name": "role",
       "schema": "public",
       "values": [
-        "direction",
-        "vie_scolaire",
-        "infirmerie",
+        "admin",
         "professeur",
-        "parent",
         "eleve",
+        "parent",
         "comptabilite"
       ]
     },

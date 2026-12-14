@@ -59,14 +59,3 @@ export function DayNav({ day, base, extra = "" }: { day: string; base: string; e
     </div>
   );
 }
-
-/** Onglets de la vie scolaire. */
-export function VsTabs({ current }: { current: "jour" | "suivi" }) {
-  const tab = (on: boolean) => `rounded-ctl px-3 py-1.5 text-sm font-semibold no-underline ${on ? "bg-card text-accent shadow-card" : "text-muted hover:text-ink"}`;
-  return (
-    <nav className="mb-5 flex gap-1" aria-label="Vie scolaire">
-      <Link className={tab(current === "jour")} href="/vie-scolaire" aria-current={current === "jour" ? "page" : undefined}>Appels du jour</Link>
-      <Link className={tab(current === "suivi")} href="/vie-scolaire/absences" aria-current={current === "suivi" ? "page" : undefined}>Absences et retards</Link>
-    </nav>
-  );
-}

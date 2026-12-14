@@ -19,6 +19,6 @@ export const config = {
     "/journal/:path*",
     "/emploi-du-temps/:path*",
     "/appel/:path*",
-    "/vie-scolaire/:path*",
+    "/absences/:path*",
   ],
 };

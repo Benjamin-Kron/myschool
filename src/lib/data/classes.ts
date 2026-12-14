@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import * as s from "@/db/schema";
 import { type Viewer } from "@/lib/dal";
-import { rows, transaction } from "@/db/client";
+import { transaction } from "@/db/client";
 import { seesWholeSchool } from "@/lib/rules/access";
 
 export async function listClasses(v: Viewer) {
@@ -20,8 +20,6 @@ export async function listClasses(v: Viewer) {
         room: s.schoolClass.room,
         mainTeacher: sql<string | null>`${s.staff.firstName} || ' ' || ${s.staff.lastName}`,
         size: sql<number>`(select count(*)::int from enrollment e where e.class_id = ${s.schoolClass.id} and e.ends_on is null)`,
-        bi: sql<number>`(select count(*)::int from enrollment e join track t on t.id = e.track_id where e.class_id = ${s.schoolClass.id} and t.code = 'BI' and e.ends_on is null)`,
-        bfi: sql<number>`(select count(*)::int from enrollment e join track t on t.id = e.track_id where e.class_id = ${s.schoolClass.id} and t.code = 'BFI' and e.ends_on is null)`,
         alerts: sql<number>`(select count(*)::int from enrollment e join health_record h on h.student_id = e.student_id where e.class_id = ${s.schoolClass.id} and h.has_alert and e.ends_on is null)`,
       })
       .from(s.schoolClass)
@@ -47,42 +45,6 @@ export async function getClass(v: Viewer, id: string) {
       .orderBy(asc(s.teaching.subject)),
   );
   return { cls, teachings };
-}
-
-export async function schoolStats() {
-  return transaction(async (tx) => {
-    const [r] = await rows<Record<string, number>>(
-      tx.execute(sql`
-        select
-          (select count(*)::int from enrollment e join school_year y on y.id = e.year_id and y.is_current where e.ends_on is null) as students,
-          (select count(*)::int from class c join school_year y on y.id = c.year_id and y.is_current) as classes,
-          (select count(*)::int from staff where function = 'professeur' and ends_on is null) as teachers,
-          (select count(*)::int from health_record where has_alert) as health_alerts,
-          (select count(*)::int from support_plan where ends_on is null) as plans,
-          (select count(distinct student_id)::int from student_person where residence = 'alternee' and ends_on is null) as shared_custody,
-          (select count(*)::int from (
-             select distinct on (student_id) student_id, granted from consent where kind = 'sms' order by student_id, signed_at desc
-           ) c where not c.granted) as no_sms,
-          (select count(*)::int from enrollment e join track t on t.id = e.track_id where t.code = 'BI' and e.ends_on is null) as bi,
-          (select count(*)::int from enrollment e join track t on t.id = e.track_id where t.code = 'BFI' and e.ends_on is null) as bfi
-      `),
-    );
-    return r;
-  });
-}
-
-export async function teacherOverview(v: Viewer) {
-  if (!v.staffId) return null;
-  return transaction(async (tx) => {
-    const [me] = await tx.select().from(s.staff).where(eq(s.staff.id, v.staffId!));
-    const teach = await tx
-      .select({ classId: s.schoolClass.id, className: s.schoolClass.name, subject: s.teaching.subject, hours: s.teaching.weeklyHours })
-      .from(s.teaching)
-      .innerJoin(s.schoolClass, eq(s.schoolClass.id, s.teaching.classId))
-      .where(eq(s.teaching.staffId, v.staffId!));
-    const mainOf = await tx.select({ id: s.schoolClass.id, name: s.schoolClass.name }).from(s.schoolClass).where(eq(s.schoolClass.mainTeacherId, v.staffId!));
-    return { me, rows: teach, mainOf };
-  });
 }
 
 export async function listAudit() {

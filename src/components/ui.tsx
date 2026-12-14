@@ -27,11 +27,6 @@ export function Kpi({ label, value, hint, tone }: { label: string; value: ReactN
   );
 }
 
-export function TrackBadge({ code }: { code: string | null | undefined }) {
-  if (!code) return null;
-  return <span className={`badge ${code === "BI" ? "badge-bi" : "badge-bf"}`}>{code}</span>;
-}
-
 export function Section({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
   return (
     <section className="card">

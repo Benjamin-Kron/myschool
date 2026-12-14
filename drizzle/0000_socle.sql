@@ -8,7 +8,7 @@ CREATE TYPE "public"."group_kind" AS ENUM('lv2', 'option', 'specialite', 'soutie
 CREATE TYPE "public"."regime" AS ENUM('externe', 'demi_pensionnaire', 'interne');--> statement-breakpoint
 CREATE TYPE "public"."relationship" AS ENUM('mere', 'pere', 'tuteur', 'beau_parent', 'grand_parent', 'educateur', 'autre');--> statement-breakpoint
 CREATE TYPE "public"."residence" AS ENUM('principale', 'alternee', 'aucune');--> statement-breakpoint
-CREATE TYPE "public"."role" AS ENUM('direction', 'vie_scolaire', 'infirmerie', 'professeur', 'parent', 'eleve', 'comptabilite');--> statement-breakpoint
+CREATE TYPE "public"."role" AS ENUM('admin', 'professeur', 'eleve', 'parent', 'comptabilite');--> statement-breakpoint
 CREATE TYPE "public"."sex" AS ENUM('F', 'M', 'X');--> statement-breakpoint
 CREATE TYPE "public"."student_status" AS ENUM('candidat', 'admis', 'inscrit', 'actif', 'sorti', 'ancien');--> statement-breakpoint
 CREATE TYPE "public"."support_plan_kind" AS ENUM('PAI', 'PAP', 'PPS', 'PPRE', 'EXAMEN');--> statement-breakpoint

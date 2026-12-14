@@ -1,7 +1,7 @@
 "use server";
 /**
- * Lecture du détail santé : action explicite (« afficher »), réservée à la direction et à
- * l'infirmerie, journalisée à chaque fois. Le détail n'est jamais rendu sans cette action.
+ * Lecture du détail santé : action explicite (« afficher »), réservée à l'administration,
+ * journalisée à chaque fois. Le détail n'est jamais rendu sans cette action.
  */
 import { and, eq, isNull } from "drizzle-orm";
 import * as s from "@/db/schema";

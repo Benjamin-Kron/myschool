@@ -115,7 +115,7 @@ type SchoolSpec = {
   /** [code niveau, noms de classes, effectif min, effectif max] */
   classes: [string, string[], number, number][];
   secondary: boolean;
-  personas: { direction: [string, string]; vieScolaire?: [string, string]; infirmerie?: [string, string]; comptabilite?: [string, string] };
+  personas: { direction: [string, string]; vieScolaire: [string, string]; comptabilite: [string, string] };
 };
 
 const TILLEULS: SchoolSpec = {
@@ -135,7 +135,6 @@ const TILLEULS: SchoolSpec = {
   personas: {
     direction: ["Hélène", "Garnier"],
     vieScolaire: ["Karim", "Benali"],
-    infirmerie: ["Rositsa", "Petrova"],
     comptabilite: ["Elena", "Dimitrova"],
   },
 };
@@ -207,15 +206,15 @@ async function seedSchool(db: Db, spec: SchoolSpec) {
     usedEmails.add(email);
     users.push({ id: uid, email, displayName: `${first} ${last}` });
     staffRows.push({ id: sid, userId: uid, firstName: first, lastName: last, email, function: fn, subjects, maxHours, load: 0 });
-    memberships.push({ id: r.uuid(), userId: uid, role: (role ?? fn) as s.Role, staffId: sid, demoLabel: persona ?? null });
+    const mapped: s.Role = role ?? (fn === "professeur" ? "professeur" : fn === "comptabilite" ? "comptabilite" : "admin");
+    memberships.push({ id: r.uuid(), userId: uid, role: mapped, staffId: sid, demoLabel: persona ?? null });
     return sid;
   };
 
   const p = spec.personas;
-  addStaff(p.direction[0], p.direction[1], "direction", [], null, spec.secondary ? "Proviseure" : "Directrice");
-  if (p.vieScolaire) addStaff(p.vieScolaire[0], p.vieScolaire[1], "vie_scolaire", [], null, spec.secondary ? "CPE" : "Vie scolaire");
-  if (p.infirmerie) addStaff(p.infirmerie[0], p.infirmerie[1], "infirmerie", [], null, "Infirmière");
-  if (p.comptabilite) addStaff(p.comptabilite[0], p.comptabilite[1], "comptabilite", [], null, "Comptable");
+  addStaff(p.direction[0], p.direction[1], "direction", [], null);
+  addStaff(p.vieScolaire[0], p.vieScolaire[1], "vie_scolaire", [], null, "CPE");
+  addStaff(p.comptabilite[0], p.comptabilite[1], "comptabilite", [], null, "Comptable");
 
   const adultName = () => {
     const sex = r.chance(0.6) ? "F" : "M";
@@ -513,7 +512,15 @@ async function seedSchool(db: Db, spec: SchoolSpec) {
     const pr = persons.find((x) => x.id === parentPersona)!;
     const uid = r.uuid();
     await db.insert(s.appUser).values({ id: uid, email: pr.email!, displayName: `${pr.firstName} ${pr.lastName}` });
-    memberships.push({ id: r.uuid(), userId: uid, role: "parent", personId: pr.id, demoLabel: "Parent (fratrie)" });
+    memberships.push({ id: r.uuid(), userId: uid, role: "parent", personId: pr.id, demoLabel: "Mère de plusieurs élèves" });
+
+    // Compte élève de démonstration : un de ses enfants, au collège ou au lycée si possible.
+    const kids = links.filter((l) => l.personId === parentPersona).map((l) => students.find((x) => x.id === l.studentId)!);
+    const classOf = (id: string) => classes.find((c) => c.id === enrollments.find((e) => e.studentId === id)!.classId)!;
+    const kid = kids.find((k) => classOf(k.id!).track !== null) ?? kids[0];
+    const kuid = r.uuid();
+    await db.insert(s.appUser).values({ id: kuid, email: `${slug(kid.firstNames)}.${slug(kid.lastName)}@eleves.${spec.domain}`, displayName: `${kid.firstNames} ${kid.lastName.charAt(0)}${kid.lastName.slice(1).toLowerCase()}` });
+    memberships.push({ id: r.uuid(), userId: kuid, role: "eleve", studentId: kid.id, demoLabel: `Élève de ${classOf(kid.id!).name}` });
   }
   await insertMany(db, s.membership, memberships);
 

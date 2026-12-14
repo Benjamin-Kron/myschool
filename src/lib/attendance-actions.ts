@@ -82,7 +82,7 @@ const DecisionSchema = z.object({
   kind: z.enum(["absence", "retard"]),
   status: z.enum(["justifiee", "refusee", "non_justifiee"]),
   reason: z.string().trim().max(200).optional(),
-  back: z.string().startsWith("/vie-scolaire").optional(),
+  back: z.string().regex(/^\/(accueil|absences)(\?|$)/).optional(),
 });
 
 /** Justifier, refuser ou rouvrir les absences (ou retards) d'un élève sur une journée. */
@@ -96,5 +96,5 @@ export async function decideAbsences(formData: FormData) {
     await tx.update(s.absence).set(set).where(and(eq(s.absence.studentId, d.studentId), eq(s.absence.day, d.day), eq(s.absence.kind, d.kind)));
     await audit(tx, v, `absence.${d.status}`, "student", d.studentId, { day: d.day, kind: d.kind, reason: d.reason });
   });
-  redirect(d.back ?? "/vie-scolaire");
+  redirect(d.back ?? "/absences");
 }

@@ -10,12 +10,11 @@ import { ROLE_LABEL } from "@/lib/rules/access";
 export const metadata: Metadata = { title: "Connexion" };
 
 const ROLE_HINT: Record<string, string> = {
-  direction: "Tout l'établissement, santé détaillée, journal d'audit",
-  vie_scolaire: "Tous les élèves, alertes santé sans le détail",
-  infirmerie: "Santé détaillée (lecture journalisée)",
-  professeur: "Ses classes uniquement, aménagements pédagogiques",
-  parent: "Ses enfants et ses propres droits",
-  comptabilite: "Identité et responsables payeurs",
+  admin: "Appels du jour, absences, dossiers élèves",
+  professeur: "Cours du jour, appel, emploi du temps",
+  eleve: "Ses cours et ses absences",
+  parent: "Ses enfants et leurs absences",
+  comptabilite: "Familles et responsables payeurs",
 };
 
 export default function LoginPage() {
@@ -28,7 +27,7 @@ export default function LoginPage() {
           <p className="text-muted">Choisissez un profil fictif pour explorer l&apos;application selon ses droits.</p>
         </div>
       </div>
-      <Suspense fallback={<div className="grid gap-3 sm:grid-cols-2">{Array.from({ length: 6 }, (_, i) => <div key={i} className="skeleton h-24" />)}</div>}>
+      <Suspense fallback={<div className="grid gap-3 sm:grid-cols-2">{Array.from({ length: 5 }, (_, i) => <div key={i} className="skeleton h-24" />)}</div>}>
         <Personas />
       </Suspense>
       <p className="text-xs text-muted">
@@ -44,7 +43,7 @@ async function Personas() {
     return <div className="alert alert-info">La connexion par compte d&apos;établissement sera activée avec la mise en production.</div>;
   }
   const personas = await listPersonas();
-  const order = ["direction", "vie_scolaire", "infirmerie", "professeur", "parent", "comptabilite"];
+  const order = ["admin", "professeur", "eleve", "parent", "comptabilite"];
   personas.sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role));
   return (
     <section aria-label={personas[0]?.school}>

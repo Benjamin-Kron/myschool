@@ -148,8 +148,9 @@ describe("familles et confidentialité", () => {
     expect(currentConsent(ev, "droit_image", "2026-12-13")).toBeNull();
     expect(canSendSms([], "2026-12-13")).toBe(false);
   });
-  it("réserve la santé détaillée à la direction et à l'infirmerie", () => {
-    expect(can("infirmerie", "sante")).toBe(true);
+  it("réserve la santé détaillée à l'administration", () => {
+    expect(can("admin", "sante")).toBe(true);
+    expect(can("comptabilite", "sante_alerte")).toBe(false);
     expect(can("professeur", "sante")).toBe(false);
     expect(can("professeur", "sante_alerte")).toBe(true);
     expect(can("parent", "vie_scolaire")).toBe(false);

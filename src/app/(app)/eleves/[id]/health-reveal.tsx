@@ -13,7 +13,7 @@ export function HealthReveal({ studentId }: { studentId: string }) {
       </form>
     );
   }
-  if (state.status === "denied") return <p className="text-sm text-muted">Accès réservé à la direction et à l&apos;infirmerie.</p>;
+  if (state.status === "denied") return <p className="text-sm text-muted">Accès réservé à l&apos;administration.</p>;
   if (state.status === "empty") return <p className="text-sm text-muted">Aucune fiche santé enregistrée. (Consultation journalisée.)</p>;
 
   const d = state.details;

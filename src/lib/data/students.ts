@@ -23,6 +23,7 @@ async function scopeStudentIds(tx: Tx, v: Viewer): Promise<SQL | undefined> {
       .where(and(eq(s.studentPerson.personId, v.personId), isNull(s.studentPerson.endsOn)));
     return inArray(s.student.id, kids);
   }
+  if (v.role === "eleve" && v.studentId) return eq(s.student.id, v.studentId);
   return sql`false`;
 }
 
@@ -161,4 +162,15 @@ export async function getStudentFile(v: Viewer, id: string) {
 
     return { ...st, guardians, custodyWarning: v.role === "parent" ? null : warning, siblings, consents, groups, health };
   });
+}
+
+/** Enfants qu'un parent peut suivre pour les absences (droit porté par son lien avec chaque enfant). */
+export async function absenceRightsOf(personId: string): Promise<Set<string>> {
+  const list = await transaction((tx) =>
+    tx
+      .select({ studentId: s.studentPerson.studentId })
+      .from(s.studentPerson)
+      .where(and(eq(s.studentPerson.personId, personId), eq(s.studentPerson.canSeeAbsences, true), isNull(s.studentPerson.endsOn))),
+  );
+  return new Set(list.map((x) => x.studentId));
 }
