@@ -28,7 +28,7 @@ async function Home({ searchParams }: { searchParams: SP }) {
   return (
     <>
       {sp.refus && <div className="alert alert-warn mb-4" role="status"><b>!</b><span>Cette page n&apos;est pas accessible avec votre profil.</span></div>}
-      {v.role === "admin" && <AdminHome day={day} all={sp.appels === "tous"} />}
+      {v.role === "admin" && <AdminHome day={day} sp={sp} />}
       {v.role === "professeur" && <TeacherHome v={v} day={day} />}
       {v.role === "eleve" && <StudentHome v={v} day={day} />}
       {v.role === "parent" && <ParentHome v={v} />}
@@ -43,88 +43,146 @@ const firstName = (v: Viewer) => v.displayName.split(" ")[0];
 /* Administration · CPE : la journée en un coup d'œil                  */
 /* ------------------------------------------------------------------ */
 
-async function AdminHome({ day, all }: { day: string; all: boolean }) {
+const VUES = ["appels", "absents", "retards", "profs"] as const;
+type Vue = (typeof VUES)[number];
+
+async function AdminHome({ day, sp }: { day: string; sp: Awaited<SP> }) {
   const { slots, absentTeachers, students } = await schoolDayOverview(day);
+  const vue: Vue = VUES.find((x) => x === sp.vue) ?? "appels";
+  const all = sp.appels === "tous";
+
   const expected = slots.filter((x) => x.state !== "prof_absent");
   const done = expected.filter((x) => x.state === "fait").length;
-  const missing = slots.filter((x) => x.state === "non_fait");
-  const shown = all ? slots : slots.filter((x) => x.state === "non_fait" || x.state === "en_cours" || x.state === "prof_absent");
-  const absents = students.filter((g) => g.kind === "absence").length;
+  const missing = slots.filter((x) => x.state === "non_fait").length;
+  const absents = students.filter((g) => g.kind === "absence");
+  const retards = students.filter((g) => g.kind === "retard");
+  const pending = (l: typeof students) => l.filter((g) => g.status === "non_justifiee" || g.status === "en_attente_justificatif").length;
+  const uncovered = slots.filter((x) => x.state === "prof_absent");
+
+  const href = (v: Vue, extra = "") => `/accueil?date=${day}&vue=${v}${extra}`;
+  const week = `&semaine=${day}`;
+  const teacherHref = (staffId: string) => `/emploi-du-temps?prof=${staffId}${week}&depuis=${vue}`;
+  const person = "font-semibold text-accent hover:underline";
 
   return (
     <>
       <PageHeader title="Aujourd'hui">
-        <DayNav day={day} base="/accueil" />
+        <DayNav day={day} base="/accueil" extra={`&vue=${vue}${all ? "&appels=tous" : ""}`} />
       </PageHeader>
 
-      <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Appels faits" value={`${done} / ${expected.length}`} />
-        <Stat label="Appels non faits" value={missing.length} tone={missing.length ? "text-danger" : "text-ok"} />
-        <Stat label="Élèves absents" value={absents} />
-        <Stat label="Retards" value={students.length - absents} />
-      </div>
+      <nav aria-label="Indicateurs du jour" className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Kpi href={href("appels")} active={vue === "appels"} label="Appels faits" value={`${done} / ${expected.length}`}
+          sub={missing ? `${missing} non fait${missing > 1 ? "s" : ""}` : "Tous faits"} subTone={missing ? "text-danger" : "text-ok"} />
+        <Kpi href={href("absents")} active={vue === "absents"} label="Élèves absents" value={absents.length}
+          sub={`${pending(absents)} à justifier`} subTone={pending(absents) ? "text-warn" : undefined} />
+        <Kpi href={href("retards")} active={vue === "retards"} label="Élèves en retard" value={retards.length}
+          sub={`${pending(retards)} à justifier`} subTone={pending(retards) ? "text-warn" : undefined} />
+        <Kpi href={href("profs")} active={vue === "profs"} label="Professeurs absents" value={absentTeachers.length}
+          sub={`${uncovered.length} cours non assuré${uncovered.length > 1 ? "s" : ""}`} />
+      </nav>
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
-        <section>
-          <div className="mb-2 flex items-center gap-2">
-            <h2 className="h2">{all ? "Tous les appels" : "Appels à suivre"}</h2>
-            <Link className="ml-auto text-sm" href={all ? `/accueil?date=${day}` : `/accueil?date=${day}&appels=tous`}>
-              {all ? "Seulement ceux à suivre" : `Voir les ${slots.length} appels`}
-            </Link>
-          </div>
-          <div className="card p-0">
-            {shown.length === 0 ? (
-              <p className="p-4 text-sm text-muted">Rien à signaler : tous les appels terminés sont faits.</p>
-            ) : (
-              <table className="tbl">
-                <tbody>
-                  {shown.map((x) => (
-                    <tr key={x.id}>
-                      <td className="w-16 whitespace-nowrap text-muted">{hourLabel(x.startsAt)}</td>
-                      <td><Link href={`/appel/${x.id}?date=${day}`} className="font-semibold">{x.className}</Link> <span className="text-muted">· {x.subject}</span></td>
-                      <td className="hidden text-muted sm:table-cell">{x.teacher}</td>
-                      <td className="text-right"><StateBadge state={x.state} /></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-          {absentTeachers.length > 0 && (
-            <p className="mt-3 text-sm text-muted">
-              Professeurs absents : {absentTeachers.map((t) => `${t.name} (${t.reason ?? "—"})`).join(", ")}.
-            </p>
-          )}
-        </section>
+      {vue === "appels" && (() => {
+        const shown = all ? slots : slots.filter((x) => x.state === "non_fait" || x.state === "en_cours");
+        return (
+          <Panel
+            title="Appels"
+            tools={<>
+              <Link href={href("appels")} className={`badge no-underline ${all ? "badge-mu" : "badge-ac"}`}>À faire</Link>
+              <Link href={href("appels", "&appels=tous")} className={`badge no-underline ${all ? "badge-ac" : "badge-mu"}`}>Tous ({slots.length})</Link>
+            </>}
+            empty={shown.length === 0 && (all ? "Aucun cours ce jour-là." : "Rien à signaler : tous les appels terminés sont faits.")}
+          >
+            <thead><tr><th>Heure</th><th>Classe</th><th>Professeur</th><th className="text-right">Appel</th></tr></thead>
+            <tbody>
+              {shown.map((x) => (
+                <tr key={x.id}>
+                  <td className="w-16 whitespace-nowrap text-muted">{hourLabel(x.startsAt)}</td>
+                  <td><Link href={`/appel/${x.id}?date=${day}`} className="font-semibold">{x.className}</Link> <span className="text-muted">· {x.subject}</span></td>
+                  <td><Link href={teacherHref(x.staffId)} className={person}>{x.teacher}</Link></td>
+                  <td className="text-right"><StateBadge state={x.state} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </Panel>
+        );
+      })()}
 
-        <section>
-          <div className="mb-2 flex items-center gap-2">
-            <h2 className="h2">Absents et retards</h2>
-            <Link className="ml-auto text-sm" href={`/absences?du=${day}&au=${day}&statut=tous`}>Justifier →</Link>
-          </div>
-          <div className="card p-0">
-            {students.length === 0 ? (
-              <p className="p-4 text-sm text-muted">Aucune absence ni retard.</p>
-            ) : (
-              <div className="max-h-[540px] overflow-auto">
-                <table className="tbl">
-                  <tbody>
-                    {students.map((g) => (
-                      <tr key={g.key}>
-                        <td className="w-16 whitespace-nowrap text-muted">{g.className}</td>
-                        <td><Link href={`/eleves/${g.studentId}`} className="font-semibold">{g.name}</Link></td>
-                        <td className="text-right"><KindBadge kind={g.kind} minutes={g.minutesLate} /></td>
-                        <td className="hidden w-32 text-right sm:table-cell"><StatusBadge status={g.status} /></td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
-        </section>
-      </div>
+      {(vue === "absents" || vue === "retards") && (() => {
+        const list = vue === "absents" ? absents : retards;
+        const kind = vue === "absents" ? "absence" : "retard";
+        return (
+          <Panel
+            title={vue === "absents" ? "Élèves absents" : "Élèves en retard"}
+            tools={<Link className="text-sm" href={`/absences?du=${day}&au=${day}&type=${kind}&statut=tous`}>Justifier →</Link>}
+            empty={list.length === 0 && (vue === "absents" ? "Aucun élève absent." : "Aucun retard.")}
+          >
+            <thead><tr><th>Classe</th><th>Élève</th><th>{vue === "absents" ? "Horaires" : "Cours"}</th><th className="text-right">Justification</th></tr></thead>
+            <tbody>
+              {list.map((g) => (
+                <tr key={g.key}>
+                  <td className="w-16 whitespace-nowrap text-muted">{g.classId ? <Link href={`/classes/${g.classId}`} className="text-muted">{g.className}</Link> : "—"}</td>
+                  <td>
+                    <Link href={`/eleves/${g.studentId}`} className={person}>{g.name}</Link>
+                    {g.origins.includes("parent") && <span className="ml-2 text-xs text-muted">signalé par la famille</span>}
+                  </td>
+                  <td className="whitespace-nowrap text-muted">
+                    {hourLabel(g.from)}–{hourLabel(g.to)}
+                    {g.kind === "retard" && <span className="ml-2"><KindBadge kind={g.kind} minutes={g.minutesLate} /></span>}
+                  </td>
+                  <td className="text-right"><StatusBadge status={g.status} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </Panel>
+        );
+      })()}
+
+      {vue === "profs" && (
+        <Panel title="Professeurs absents" empty={absentTeachers.length === 0 && "Aucun professeur absent."}>
+          <thead><tr><th>Professeur</th><th>Motif</th><th>Cours non assurés</th></tr></thead>
+          <tbody>
+            {absentTeachers.map((t) => {
+              const mine = uncovered.filter((x) => x.staffId === t.id);
+              return (
+                <tr key={t.id}>
+                  <td><Link href={teacherHref(t.id)} className={person}>{t.name}</Link><div className="text-xs text-muted">{t.subjects.join(", ")}</div></td>
+                  <td className="text-muted">{t.reason ?? "—"}</td>
+                  <td className="text-muted">{mine.length ? mine.map((x) => `${hourLabel(x.startsAt)} ${x.className}`).join(" · ") : "Aucun ce jour-là"}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </Panel>
+      )}
     </>
+  );
+}
+
+function Kpi({ href, active, label, value, sub, subTone }: { href: string; active: boolean; label: string; value: React.ReactNode; sub: string; subTone?: string }) {
+  return (
+    <Link
+      href={href}
+      aria-current={active ? "true" : undefined}
+      className={`card block p-4 no-underline transition hover:-translate-y-0.5 hover:border-accent ${active ? "border-accent ring-2 ring-accent/20" : ""}`}
+    >
+      <div className="text-xs font-semibold text-muted">{label}</div>
+      <div className="mt-1 text-2xl font-bold tracking-tight text-ink">{value}</div>
+      <div className={`text-xs ${subTone ?? "text-muted"}`}>{sub}</div>
+    </Link>
+  );
+}
+
+function Panel({ title, tools, empty, children }: { title: string; tools?: React.ReactNode; empty: string | false; children: React.ReactNode }) {
+  return (
+    <section>
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <h2 className="h2">{title}</h2>
+        {tools && <div className="ml-auto flex items-center gap-2">{tools}</div>}
+      </div>
+      <div className="card overflow-x-auto p-0">
+        {empty ? <p className="p-4 text-sm text-muted">{empty}</p> : <table className="tbl">{children}</table>}
+      </div>
+    </section>
   );
 }
 
@@ -271,14 +329,5 @@ async function AccountingHome({ q }: { q: string }) {
         </table>
       </div>
     </>
-  );
-}
-
-function Stat({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) {
-  return (
-    <div className="card p-4">
-      <div className={`text-2xl font-bold tracking-tight ${tone ?? "text-ink"}`}>{value}</div>
-      <div className="text-xs font-semibold text-muted">{label}</div>
-    </div>
   );
 }

@@ -345,3 +345,12 @@ export async function studentAttendance(studentId: string, yearStart: string) {
     retards: groups.filter((g) => g.kind === "retard").length,
   };
 }
+
+/** Nom d'un membre du personnel (null si l'identifiant est inconnu). */
+export async function staffName(staffId: string): Promise<string | null> {
+  if (!/^[0-9a-f-]{36}$/.test(staffId)) return null;
+  const [r] = await transaction((tx) =>
+    tx.select({ name: sql<string>`${s.staff.firstName} || ' ' || ${s.staff.lastName}` }).from(s.staff).where(eq(s.staff.id, staffId)).limit(1),
+  );
+  return r?.name ?? null;
+}

@@ -5,7 +5,7 @@ import { PageHeader, TableSkeleton } from "@/components/ui";
 import { StateBadge } from "@/components/attendance";
 import { getViewer, requireRole } from "@/lib/dal";
 import { listClasses } from "@/lib/data/classes";
-import { classOfStudent, weekTimetable, type SlotWithState } from "@/lib/data/attendance";
+import { classOfStudent, weekTimetable, type SlotWithState, staffName } from "@/lib/data/attendance";
 import { addDays, hourLabel, isIsoDay, lastSchoolDay, mondayOf, shortDay, today, WEEKDAY_SHORT } from "@/lib/calendar";
 
 export const metadata: Metadata = { title: "Emploi du temps" };
@@ -29,10 +29,13 @@ async function Timetable({ searchParams }: { searchParams: PageProps<"/emploi-du
   const classId = admin
     ? typeof sp.classe === "string" && classes.some((c) => c.id === sp.classe) ? sp.classe : classes.find((c) => c.name === "6e A")?.id ?? classes[0]?.id
     : own?.id;
-  const slots = await weekTimetable(v, monday, v.role === "professeur" ? { staffId: v.staffId ?? undefined } : { classId });
-  const mode = v.role === "professeur" ? "prof" : v.role === "eleve" ? "eleve" : "admin";
+  // Administration : l'emploi du temps d'un professeur (?prof=), sinon celui d'une classe.
+  const profName = admin && typeof sp.prof === "string" ? await staffName(sp.prof) : null;
+  const staffId = v.role === "professeur" ? v.staffId ?? undefined : profName ? (sp.prof as string) : undefined;
+  const slots = await weekTimetable(v, monday, staffId ? { staffId } : { classId });
+  const mode = v.role === "eleve" ? "eleve" : staffId ? "prof" : "admin";
 
-  const extra = classId && admin ? `&classe=${classId}` : "";
+  const extra = !admin ? "" : profName ? `&prof=${staffId}` : classId ? `&classe=${classId}` : "";
   const href = (m: string) => `/emploi-du-temps?semaine=${m}${extra}`;
   // Second degré : toutes les heures de la grille, même vides (comme le prototype).
   const grid = slots.some((x) => SECONDARY_STARTS.includes(x.startsAt)) ? SECONDARY_STARTS : [];
@@ -41,8 +44,8 @@ async function Timetable({ searchParams }: { searchParams: PageProps<"/emploi-du
 
   return (
     <>
-      <PageHeader eyebrow={own?.name} title="Emploi du temps">
-        {admin && (
+      <PageHeader eyebrow={own?.name ?? profName ?? undefined} title="Emploi du temps" back={profName ? { href: `/accueil?date=${isIsoDay(sp.semaine) ? sp.semaine : lastSchoolDay(today())}&vue=${["appels", "absents", "retards", "profs"].includes(String(sp.depuis)) ? sp.depuis : "appels"}`, label: "Aujourd'hui" } : undefined}>
+        {admin && !profName && (
           <form className="flex items-center gap-2" action="/emploi-du-temps">
             <input type="hidden" name="semaine" value={monday} />
             <select name="classe" defaultValue={classId} className="input w-auto" aria-label="Classe">
