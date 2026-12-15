@@ -32,7 +32,7 @@ async function Timetable({ searchParams }: { searchParams: PageProps<"/emploi-du
   // Administration : l'emploi du temps d'un professeur (?prof=), sinon celui d'une classe.
   const profName = admin && typeof sp.prof === "string" ? await staffName(sp.prof) : null;
   const staffId = v.role === "professeur" ? v.staffId ?? undefined : profName ? (sp.prof as string) : undefined;
-  const slots = await weekTimetable(v, monday, staffId ? { staffId } : { classId });
+  const slots = await weekTimetable(v, monday, staffId ? { staffId } : v.role === "eleve" && v.studentId ? { studentId: v.studentId } : { classId });
   const mode = v.role === "eleve" ? "eleve" : staffId ? "prof" : "admin";
 
   const extra = !admin ? "" : profName ? `&prof=${staffId}` : classId ? `&classe=${classId}` : "";
@@ -113,7 +113,7 @@ function Cell({ x, mode }: { x: SlotWithState; mode: "prof" | "eleve" | "admin" 
   const body = (
     <>
       <div className="flex items-start justify-between gap-1">
-        <b className="text-ink">{mode === "prof" ? x.className : x.subject === "Classe" ? "En classe" : x.subject}</b>
+        <b className="text-ink">{mode === "prof" || x.groupId ? x.className : x.subject === "Classe" ? "En classe" : x.subject}</b>
         {staff && x.takesRollCall && x.state !== "a_venir" && <StateBadge state={x.state} />}
       </div>
       <div className="text-xs text-muted">

@@ -99,6 +99,7 @@ body {
   .alert { @apply flex gap-3 rounded-ctl border px-3.5 py-3 text-sm; }
   .alert-warn { @apply border-warn/30 bg-warn-soft text-warn; }
   .alert-ko { @apply border-danger/30 bg-danger-soft text-danger; }
+  .alert-ok { @apply border-ok/30 bg-ok-soft text-ok; }
   .alert-info { @apply border-accent/25 bg-accent-soft text-accent; }
   .skeleton { @apply animate-pulse rounded-ctl bg-bg2; }
 }

@@ -1,11 +1,12 @@
 import "server-only";
 import { notFound } from "next/navigation";
-import { and, asc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lte, or, sql, type SQL } from "drizzle-orm";
 import * as s from "@/db/schema";
 import { rows, transaction } from "@/db/client";
 import { type Viewer } from "@/lib/dal";
 import { addDays, nowTime, today, weekday } from "@/lib/calendar";
 import { can } from "@/lib/rules/access";
+import { activeOn, activeSql } from "@/lib/data/active";
 import { reachesReportThreshold, rollCallState, unjustifiedHalfDays, type AbsenceEntry, type RollCallState } from "@/lib/rules/absences";
 
 export const STATE_LABEL: Record<RollCallState, string> = {
@@ -35,21 +36,38 @@ export function manageAttendance(v: Viewer) {
   return v.role === "admin";
 }
 
-/** Classe actuelle d'un élève. */
-export async function classOfStudent(studentId: string) {
+/** Classe d'un élève à une date (aujourd'hui par défaut). */
+export async function classOfStudent(studentId: string, day: string = today()) {
   const [row] = await transaction((tx) =>
     tx
       .select({ id: s.schoolClass.id, name: s.schoolClass.name })
       .from(s.enrollment)
       .innerJoin(s.schoolClass, eq(s.schoolClass.id, s.enrollment.classId))
-      .where(and(eq(s.enrollment.studentId, studentId), isNull(s.enrollment.endsOn))),
+      .where(and(eq(s.enrollment.studentId, studentId), activeOn(s.enrollment, day))),
   );
   return row ?? null;
 }
 
-/** Cours d'une classe sur une journée (vue élève : pas d'état d'appel). */
-export async function classDay(classId: string, day: string) {
-  return seances(and(eq(s.seance.classId, classId), eq(s.seance.weekday, weekday(day))));
+/** Séances suivies par un élève à une date : celles de sa classe et celles de ses groupes (spécialités). */
+function seancesOfStudent(studentId: string, day: string): SQL {
+  return or(
+    sql`${s.seance.classId} in (select e.class_id from enrollment e where e.student_id = ${studentId} and ${activeSql("e", day)})`,
+    sql`${s.seance.groupId} in (select gm.group_id from group_membership gm where gm.student_id = ${studentId} and ${activeSql("gm", day)})`,
+  )!;
+}
+
+/** Séances d'une classe : cours de la classe entière, et groupes de spécialité où elle a des élèves. */
+function seancesOfClass(classId: string, day: string): SQL {
+  return or(
+    eq(s.seance.classId, classId),
+    sql`${s.seance.groupId} in (select gm.group_id from group_membership gm join enrollment e on e.student_id = gm.student_id
+        where e.class_id = ${classId} and ${activeSql("e", day)} and ${activeSql("gm", day)})`,
+  )!;
+}
+
+/** Cours d'un élève sur une journée (vue élève : pas d'état d'appel). */
+export async function studentDay(studentId: string, day: string) {
+  return seances(and(seancesOfStudent(studentId, day), eq(s.seance.weekday, weekday(day))));
 }
 
 /* ------------------------------------------------------------------ */
@@ -64,7 +82,9 @@ export type SeanceSlot = {
   subject: string;
   room: string | null;
   takesRollCall: boolean;
-  classId: string;
+  /** Cours de la classe entière, ou d'un groupe (spécialité) : `className` porte alors le nom du groupe. */
+  classId: string | null;
+  groupId: string | null;
   className: string;
   staffId: string;
   teacher: string;
@@ -81,17 +101,19 @@ async function seances(where: ReturnType<typeof and>) {
         subject: s.seance.subject,
         room: s.seance.room,
         takesRollCall: s.seance.takesRollCall,
-        classId: s.schoolClass.id,
-        className: s.schoolClass.name,
+        classId: s.seance.classId,
+        groupId: s.seance.groupId,
+        className: sql<string>`coalesce(${s.schoolClass.name}, ${s.studyGroup.name})`,
         staffId: s.staff.id,
         teacher: sql<string>`${s.staff.firstName} || ' ' || ${s.staff.lastName}`,
       })
       .from(s.seance)
-      .innerJoin(s.schoolClass, eq(s.schoolClass.id, s.seance.classId))
-      .innerJoin(s.level, eq(s.level.id, s.schoolClass.levelId))
+      .leftJoin(s.schoolClass, eq(s.schoolClass.id, s.seance.classId))
+      .leftJoin(s.studyGroup, eq(s.studyGroup.id, s.seance.groupId))
+      .leftJoin(s.level, sql`${s.level.id} = coalesce(${s.schoolClass.levelId}, ${s.studyGroup.levelId})`)
       .innerJoin(s.staff, eq(s.staff.id, s.seance.staffId))
       .where(where)
-      .orderBy(asc(s.seance.weekday), asc(s.seance.startsAt), asc(s.level.sort), asc(s.schoolClass.name)),
+      .orderBy(asc(s.seance.weekday), asc(s.seance.startsAt), asc(s.level.sort), sql`coalesce(${s.schoolClass.name}, ${s.studyGroup.name})`),
   );
 }
 
@@ -146,8 +168,14 @@ export async function teacherDay(v: Viewer, day: string) {
 }
 
 /** Emploi du temps d'une semaine : celui du professeur connecté, ou d'une classe (direction, vie scolaire). */
-export async function weekTimetable(v: Viewer, monday: string, opts: { classId?: string; staffId?: string }) {
-  const where = opts.staffId ? eq(s.seance.staffId, opts.staffId) : opts.classId ? eq(s.seance.classId, opts.classId) : sql`false`;
+export async function weekTimetable(v: Viewer, monday: string, opts: { classId?: string; staffId?: string; studentId?: string }) {
+  const where = opts.staffId
+    ? eq(s.seance.staffId, opts.staffId)
+    : opts.studentId
+      ? seancesOfStudent(opts.studentId, monday)
+      : opts.classId
+        ? seancesOfClass(opts.classId, monday)
+        : sql`false`;
   const list = await seances(and(where));
   return withStates(list, (x) => addDays(monday, x.weekday - 1));
 }
@@ -172,10 +200,14 @@ export async function getRollCallSheet(v: Viewer, seanceId: string, day: string)
         hasAlert: s.healthRecord.hasAlert,
         plans: sql<string[]>`coalesce((select array_agg(distinct sp.kind::text) from support_plan sp where sp.student_id = ${s.student.id} and sp.ends_on is null), '{}')`,
       })
-      .from(s.enrollment)
-      .innerJoin(s.student, eq(s.student.id, s.enrollment.studentId))
+      .from(s.student)
       .leftJoin(s.healthRecord, eq(s.healthRecord.studentId, s.student.id))
-      .where(and(eq(s.enrollment.classId, x.classId), isNull(s.enrollment.endsOn)))
+      // Élèves inscrits dans la classe (ou membres du groupe) à la date du cours.
+      .where(
+        x.groupId
+          ? sql`${s.student.id} in (select gm.student_id from group_membership gm where gm.group_id = ${x.groupId} and ${activeSql("gm", day)})`
+          : sql`${s.student.id} in (select e.student_id from enrollment e where e.class_id = ${x.classId} and ${activeSql("e", day)})`,
+      )
       .orderBy(asc(s.student.lastName), asc(s.student.firstNames));
     const ids = students.map((st) => st.id);
     const entries = ids.length
@@ -265,7 +297,7 @@ export async function absenceGroups(f: { from: string; to: string; kind?: "absen
                array_remove(array_agg(distinct a.reason), null) as reasons, array_agg(a.id::text) as ids
         from absence a
         join student st on st.id = a.student_id
-        left join enrollment e on e.student_id = st.id and e.ends_on is null
+        left join enrollment e on e.student_id = st.id and e.starts_on <= a.day and (e.ends_on is null or e.ends_on > a.day)
         left join class c on c.id = e.class_id
         where a.day between ${f.from} and ${f.to}
           ${f.kind ? sql`and a.kind = ${f.kind}` : sql``}
@@ -317,7 +349,7 @@ export async function thresholdReport(month: string) {
     const names = await tx
       .select({ id: s.student.id, lastName: s.student.lastName, firstNames: s.student.firstNames, className: s.schoolClass.name })
       .from(s.student)
-      .leftJoin(s.enrollment, and(eq(s.enrollment.studentId, s.student.id), isNull(s.enrollment.endsOn)))
+      .leftJoin(s.enrollment, and(eq(s.enrollment.studentId, s.student.id), activeOn(s.enrollment, today())))
       .leftJoin(s.schoolClass, eq(s.schoolClass.id, s.enrollment.classId))
       .where(inArray(s.student.id, flagged.map((x) => x.id)));
     return {

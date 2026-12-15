@@ -16,11 +16,34 @@ type Rng = {
 };
 
 export type TimetableInput = {
-  classes: { id: string; primary: boolean; room: string | null }[];
-  teachings: { classId: string; staffId: string; subject: string; weeklyHours: number }[];
+  classes: { id: string; level: string; primary: boolean; room: string | null }[];
+  /** Groupes de spécialité (cycle terminal), chacun dans une barrette de son niveau. */
+  groups: { id: string; level: "1RE" | "TLE"; barrette: string; subject: string }[];
+  teachings: { id: string; classId: string | null; groupId: string | null; staffId: string; subject: string; weeklyHours: number }[];
   enrollments: { studentId: string; classId: string }[];
+  groupMembers: { studentId: string; groupId: string }[];
   personaTeacherId?: string;
 };
+
+/** Spécialités par barrette : l'élève en suit une par barrette (3 en première, 2 en terminale). */
+export const SPECIALITES: Record<"1RE" | "TLE", { hours: number; barrettes: Record<string, string[]> }> = {
+  "1RE": { hours: 4, barrettes: { A: ["Mathématiques", "SES"], B: ["Physique-chimie", "HGGSP"], C: ["SVT", "LLCER Anglais"] } },
+  TLE: { hours: 6, barrettes: { A: ["Mathématiques", "SES", "HGGSP"], B: ["Physique-chimie", "SVT", "LLCER Anglais"] } },
+};
+
+/** Créneaux de chaque barrette : [jour (1 = lundi), heure de début]. Distincts entre niveaux. */
+const BARRETTE_SLOTS: Record<"1RE" | "TLE", Record<string, [number, string][]>> = {
+  "1RE": {
+    A: [[1, "14:00"], [1, "15:00"], [4, "10:00"], [4, "11:00"]],
+    B: [[2, "08:00"], [2, "09:00"], [5, "14:00"], [5, "15:00"]],
+    C: [[3, "10:00"], [3, "11:00"], [4, "14:00"], [4, "15:00"]],
+  },
+  TLE: {
+    A: [[1, "08:00"], [1, "09:00"], [2, "14:00"], [2, "15:00"], [5, "10:00"], [5, "11:00"]],
+    B: [[1, "10:00"], [1, "11:00"], [3, "08:00"], [3, "09:00"], [4, "08:00"], [4, "09:00"]],
+  },
+};
+const endOf = (start: string) => `${String(Number(start.slice(0, 2)) + 1).padStart(2, "0")}:00`;
 
 /** Créneaux du second degré (comme le prototype : 8h → 12h, 14h → 17h ; mercredi matin seulement). */
 export const SECONDARY_SLOTS = [
@@ -46,6 +69,19 @@ export function buildTimetable(r: Rng, input: TimetableInput): SeanceRow[] {
   const busyTeacher = new Set<string>();
   const roomOf = new Map(input.classes.map((c) => [c.id, c.room]));
   const key = (who: string, day: number, start: string) => `${who}|${day}|${start}`;
+
+  // Spécialités d'abord : créneaux fixes de la barrette, bloqués pour toutes les classes du niveau.
+  let specRoom = 200;
+  for (const grp of input.groups) {
+    const t = input.teachings.find((x) => x.groupId === grp.id);
+    if (!t) continue;
+    const room = `S${specRoom++}`;
+    for (const [day, start] of BARRETTE_SLOTS[grp.level][grp.barrette]) {
+      if (busyTeacher.has(key(t.staffId, day, start))) throw new Error(`Emploi du temps : ${t.subject} en conflit (barrette ${grp.barrette})`);
+      busyTeacher.add(key(t.staffId, day, start));
+      out.push({ id: r.uuid(), groupId: grp.id, staffId: t.staffId, subject: t.subject, weekday: day, startsAt: start, endsAt: endOf(start), room });
+    }
+  }
 
   for (const cls of input.classes) {
     const teach = input.teachings.filter((t) => t.classId === cls.id);
@@ -84,6 +120,9 @@ export function buildTimetable(r: Rng, input: TimetableInput): SeanceRow[] {
     const units = teach.flatMap((t) => Array.from({ length: t.weeklyHours }, () => t));
     units.sort((a, b) => b.weeklyHours - a.weeklyHours);
     const busyClass = new Set<string>();
+    if (cls.level === "1RE" || cls.level === "TLE") {
+      for (const slots of Object.values(BARRETTE_SLOTS[cls.level])) for (const [day, start] of slots) busyClass.add(`${day}|${start}`);
+    }
     const subjectDays = new Map<string, number>();
     for (const t of units) {
       let placed = false;
@@ -131,6 +170,7 @@ export async function seedTimetableAndAttendance(db: Db, r: Rng, mkRng: (seed: n
 
   const byClass = new Map<string, string[]>();
   for (const e of input.enrollments) byClass.set(e.classId, [...(byClass.get(e.classId) ?? []), e.studentId]);
+  for (const m of input.groupMembers) byClass.set(m.groupId, [...(byClass.get(m.groupId) ?? []), m.studentId]);
   const teacherIds = Array.from(new Set(seances.map((x) => x.staffId))).filter((id) => id !== input.personaTeacherId);
   // Quelques élèves souvent absents sans justificatif (pour le seuil de signalement).
   const chronic = new Set(Array.from({ length: 6 }, () => h.pick(input.enrollments).studentId));
@@ -175,8 +215,11 @@ export async function seedTimetableAndAttendance(db: Db, r: Rng, mkRng: (seed: n
     // Appels des séances passées.
     const wd = weekday(day);
     const todays = seances.filter((x) => x.weekday === wd && x.takesRollCall !== false);
-    const firstOfClass = new Map<string, string>();
-    for (const x of todays) if (!firstOfClass.has(x.classId) || x.startsAt < firstOfClass.get(x.classId)!) firstOfClass.set(x.classId, x.startsAt);
+    // Premier cours de la journée de chaque élève (pour placer les retards), classe ou spécialité.
+    const firstOf = new Map<string, string>();
+    for (const x of todays) {
+      for (const sid of byClass.get((x.classId ?? x.groupId)!) ?? []) if (!firstOf.has(sid) || x.startsAt < firstOf.get(sid)!) firstOf.set(sid, x.startsAt);
+    }
     const personaPast = todays.filter((x) => x.staffId === input.personaTeacherId && x.endsAt <= now).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
     const personaLeftUndone = isRef && personaPast.length > 1 ? personaPast[personaPast.length - 1].id : null;
 
@@ -185,12 +228,12 @@ export async function seedTimetableAndAttendance(db: Db, r: Rng, mkRng: (seed: n
       if (!h.chance(isRef ? 0.85 : 0.97)) continue;
       const rcId = h.uuid();
       rollCalls.push({ id: rcId, seanceId: x.id, day, validatedAt: zoned(day, x.startsAt.replace(/:00$/, `:${String(h.int(2, 14)).padStart(2, "0")}`)), validatedBy: x.staffId });
-      for (const studentId of byClass.get(x.classId) ?? []) {
+      for (const studentId of byClass.get((x.classId ?? x.groupId)!) ?? []) {
         const a = absent.get(studentId);
         if (a && (a.span === "jour" || x.startsAt < "12:00")) {
           if (a.parent) continue; // déjà signalée : l'appel ne crée pas de doublon
           absences.push({ id: h.uuid(), studentId, kind: "absence", origin: "appel", rollCallId: rcId, day, startsAt: x.startsAt, endsAt: x.endsAt, status: a.status, reason: a.reason, createdAt: zoned(day, x.startsAt) });
-        } else if (late.has(studentId) && firstOfClass.get(x.classId) === x.startsAt) {
+        } else if (late.has(studentId) && firstOf.get(studentId) === x.startsAt) {
           const justified = age >= 2 && h.chance(0.3);
           absences.push({ id: h.uuid(), studentId, kind: "retard", origin: "appel", rollCallId: rcId, day, startsAt: x.startsAt, endsAt: x.endsAt, minutesLate: late.get(studentId), status: justified ? "justifiee" : "non_justifiee", reason: justified ? "Transport" : null, createdAt: zoned(day, x.startsAt) });
         }

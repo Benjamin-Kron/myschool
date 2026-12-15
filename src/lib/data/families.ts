@@ -1,6 +1,8 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import { rows, transaction } from "@/db/client";
+import { activeSql } from "@/lib/data/active";
+import { today } from "@/lib/calendar";
 
 export type Payer = {
   personId: string;
@@ -22,7 +24,7 @@ export async function listPayers(q?: string): Promise<Payer[]> {
         from student_person sp
         join person p on p.id = sp.person_id
         join student st on st.id = sp.student_id
-        left join enrollment e on e.student_id = st.id and e.ends_on is null
+        left join enrollment e on e.student_id = st.id and ${activeSql("e", today())}
         left join class c on c.id = e.class_id
         where sp.is_payer and sp.ends_on is null
           ${like ? sql`and (p.last_name ilike ${like} or p.first_name ilike ${like} or st.last_name ilike ${like} or st.first_names ilike ${like})` : sql``}

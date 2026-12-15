@@ -37,7 +37,22 @@ describe("emploi du temps", () => {
 
   it("aucun professeur ni classe à deux endroits en même temps", async () => {
     expect(await count(sql`select count(*)::int n from (select staff_id, weekday, starts_at from seance group by 1, 2, 3 having count(*) > 1) x`)).toBe(0);
-    expect(await count(sql`select count(*)::int n from (select class_id, weekday, starts_at from seance where takes_roll_call group by 1, 2, 3 having count(*) > 1) x`)).toBe(0);
+    expect(await count(sql`select count(*)::int n from (select class_id, weekday, starts_at from seance where takes_roll_call and class_id is not null group by 1, 2, 3 having count(*) > 1) x`)).toBe(0);
+  });
+
+  it("aucun élève à deux cours en même temps (classe et groupes de spécialité)", async () => {
+    expect(await count(sql`
+      select count(*)::int n from (select 1 from (
+        select e.student_id, x.weekday, x.starts_at from enrollment e join seance x on x.class_id = e.class_id where e.ends_on is null and x.takes_roll_call
+        union all
+        select m.student_id, x.weekday, x.starts_at from group_membership m join seance x on x.group_id = m.group_id where m.ends_on is null and x.takes_roll_call
+      ) t group by student_id, weekday, starts_at having count(*) > 1) c`)).toBe(0);
+  });
+
+  it("couvre les heures des groupes de spécialité", async () => {
+    expect(await count(sql`
+      select count(*)::int n from teaching t where t.group_id is not null
+        and t.weekly_hours <> (select count(*) from seance x where x.group_id = t.group_id and x.staff_id = t.staff_id)`)).toBe(0);
   });
 
   it("produit un historique d'appels, d'absences et de retards", async () => {

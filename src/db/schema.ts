@@ -11,9 +11,11 @@ import { sql } from "drizzle-orm";
 import {
   bigserial,
   boolean,
+  check,
   date,
   index,
   jsonb,
+  real,
   pgEnum,
   pgTable,
   smallint,
@@ -194,13 +196,20 @@ export const teaching = pgTable(
   "teaching",
   {
     id: id(),
-    classId: uuid("class_id").notNull().references(() => schoolClass.id),
+    /** Classe entière, ou groupe (spécialité) : l'un des deux. */
+    classId: uuid("class_id").references(() => schoolClass.id),
+    groupId: uuid("group_id").references(() => studyGroup.id),
     staffId: uuid("staff_id").notNull().references(() => staff.id),
     subject: text("subject").notNull(),
     weeklyHours: smallint("weekly_hours").notNull(),
     coefficient: smallint("coefficient").notNull().default(1),
   },
-  (t) => [index("teaching_class_idx").on(t.classId), index("teaching_staff_idx").on(t.staffId)],
+  (t) => [
+    index("teaching_class_idx").on(t.classId),
+    index("teaching_group_idx").on(t.groupId),
+    index("teaching_staff_idx").on(t.staffId),
+    check("teaching_target_ck", sql`(${t.classId} is null) <> (${t.groupId} is null)`),
+  ],
 );
 
 /* ------------------------------------------------------------------ */
@@ -341,6 +350,11 @@ export const studyGroup = pgTable("study_group", {
   yearId: uuid("year_id").notNull().references(() => schoolYear.id),
   name: text("name").notNull(),
   kind: groupKindEnum("kind").notNull(),
+  /** Spécialités : niveau concerné et barrette (créneau commun ; un élève choisit une spécialité par barrette). */
+  levelId: uuid("level_id").references(() => level.id),
+  barrette: text("barrette"),
+  /** Matière enseignée (spécialités). */
+  subject: text("subject"),
   referentId: uuid("referent_id").references(() => staff.id),
   maxSize: smallint("max_size"),
 });
@@ -427,7 +441,9 @@ export const seance = pgTable(
   "seance",
   {
     id: id(),
-    classId: uuid("class_id").notNull().references(() => schoolClass.id),
+    /** Classe entière, ou groupe (spécialité) : l'un des deux. L'appel porte sur les membres à la date du cours. */
+    classId: uuid("class_id").references(() => schoolClass.id),
+    groupId: uuid("group_id").references(() => studyGroup.id),
     staffId: uuid("staff_id").notNull().references(() => staff.id),
     subject: text("subject").notNull(),
     /** 1 = lundi … 5 = vendredi */
@@ -438,7 +454,12 @@ export const seance = pgTable(
     room: text("room"),
     takesRollCall: boolean("takes_roll_call").notNull().default(true),
   },
-  (t) => [index("seance_class_idx").on(t.classId, t.weekday), index("seance_staff_idx").on(t.staffId, t.weekday)],
+  (t) => [
+    index("seance_class_idx").on(t.classId, t.weekday),
+    index("seance_group_idx").on(t.groupId, t.weekday),
+    index("seance_staff_idx").on(t.staffId, t.weekday),
+    check("seance_target_ck", sql`(${t.classId} is null) <> (${t.groupId} is null)`),
+  ],
 );
 
 /** Appel d'une séance à une date. Absent = pas encore fait. */
@@ -491,6 +512,98 @@ export const absence = pgTable(
     index("absence_day_idx").on(t.day),
     index("absence_roll_call_idx").on(t.rollCallId),
   ],
+);
+
+/* ------------------------------------------------------------------ */
+/* Évaluation et bulletins                                             */
+/* ------------------------------------------------------------------ */
+
+/** Trimestre ou semestre. */
+export const period = pgTable(
+  "period",
+  {
+    id: id(),
+    yearId: uuid("year_id").notNull().references(() => schoolYear.id),
+    code: text("code").notNull(),
+    label: text("label").notNull(),
+    startsOn: date("starts_on").notNull(),
+    endsOn: date("ends_on").notNull(),
+  },
+  (t) => [uniqueIndex("period_code_uq").on(t.yearId, t.code)],
+);
+
+export const resultStatusEnum = pgEnum("result_status", ["note", "absent", "dispense", "non_rendu", "non_evalue"]);
+
+/** Évaluation d'un enseignement (classe ou groupe) : barème et coefficient propres. */
+export const evaluation = pgTable(
+  "evaluation",
+  {
+    id: id(),
+    teachingId: uuid("teaching_id").notNull().references(() => teaching.id),
+    day: date("day").notNull(),
+    title: text("title").notNull(),
+    /** contrôle, devoir maison, oral, projet, examen blanc */
+    kind: text("kind").notNull(),
+    outOf: smallint("out_of").notNull().default(20),
+    coefficient: real("coefficient").notNull().default(1),
+    createdBy: createdBy(),
+  },
+  (t) => [index("evaluation_teaching_idx").on(t.teachingId, t.day)],
+);
+
+export const result = pgTable(
+  "result",
+  {
+    id: id(),
+    evaluationId: uuid("evaluation_id").notNull().references(() => evaluation.id),
+    studentId: uuid("student_id").notNull().references(() => student.id),
+    value: real("value"),
+    status: resultStatusEnum("status").notNull().default("note"),
+    comment: text("comment"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedBy: uuid("updated_by"),
+  },
+  (t) => [uniqueIndex("result_uq").on(t.evaluationId, t.studentId), index("result_student_idx").on(t.studentId)],
+);
+
+/** Appréciation d'une matière sur le bulletin d'une période (avant validation). */
+export const appreciation = pgTable(
+  "appreciation",
+  {
+    id: id(),
+    studentId: uuid("student_id").notNull().references(() => student.id),
+    periodId: uuid("period_id").notNull().references(() => period.id),
+    subject: text("subject").notNull(),
+    text: text("text").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedBy: uuid("updated_by"),
+  },
+  (t) => [uniqueIndex("appreciation_uq").on(t.studentId, t.periodId, t.subject)],
+);
+
+export const reportCardStateEnum = pgEnum("report_card_state", ["provisoire", "valide", "publie"]);
+
+/**
+ * Bulletin : provisoire (calculé en direct), validé puis publié (figé dans `snapshot`).
+ * Corriger un bulletin publié crée une nouvelle version ; les précédentes restent.
+ */
+export const reportCard = pgTable(
+  "report_card",
+  {
+    id: id(),
+    studentId: uuid("student_id").notNull().references(() => student.id),
+    periodId: uuid("period_id").notNull().references(() => period.id),
+    version: smallint("version").notNull().default(1),
+    state: reportCardStateEnum("state").notNull().default("provisoire"),
+    councilOpinion: text("council_opinion"),
+    comment: text("comment"),
+    snapshot: jsonb("snapshot"),
+    createdAt: createdAt(),
+    validatedAt: timestamp("validated_at", { withTimezone: true }),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    updatedBy: uuid("updated_by"),
+  },
+  (t) => [uniqueIndex("report_card_uq").on(t.studentId, t.periodId, t.version)],
 );
 
 /* ------------------------------------------------------------------ */

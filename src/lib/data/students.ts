@@ -2,6 +2,7 @@ import "server-only";
 import { notFound } from "next/navigation";
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import * as s from "@/db/schema";
+import { activeOn } from "@/lib/data/active";
 import type { Tx } from "@/db/client";
 import { type Viewer } from "@/lib/dal";
 import { transaction } from "@/db/client";
@@ -13,8 +14,14 @@ import { today } from "@/lib/format";
 async function scopeStudentIds(tx: Tx, v: Viewer): Promise<SQL | undefined> {
   if (seesWholeSchool(v.role)) return undefined;
   if (v.role === "professeur" && v.staffId) {
+    // Ses classes, et les élèves de ses groupes (spécialités).
     const classIds = tx.select({ id: s.teaching.classId }).from(s.teaching).where(eq(s.teaching.staffId, v.staffId));
-    return inArray(s.enrollment.classId, classIds);
+    const groupIds = tx.select({ id: s.teaching.groupId }).from(s.teaching).where(eq(s.teaching.staffId, v.staffId));
+    const groupStudents = tx
+      .select({ id: s.groupMembership.studentId })
+      .from(s.groupMembership)
+      .where(and(inArray(s.groupMembership.groupId, groupIds), activeOn(s.groupMembership, today())));
+    return or(inArray(s.enrollment.classId, classIds), inArray(s.student.id, groupStudents));
   }
   if (v.role === "parent" && v.personId) {
     const kids = tx
@@ -57,7 +64,7 @@ export async function listStudents(v: Viewer, opts: { q?: string; classId?: stri
         plans: sql<string[]>`coalesce((select array_agg(distinct sp.kind::text) from support_plan sp where sp.student_id = ${s.student.id} and sp.ends_on is null), '{}')`,
       })
       .from(s.student)
-      .innerJoin(s.enrollment, and(eq(s.enrollment.studentId, s.student.id), isNull(s.enrollment.endsOn)))
+      .innerJoin(s.enrollment, and(eq(s.enrollment.studentId, s.student.id), activeOn(s.enrollment, today())))
       .innerJoin(s.schoolYear, eq(s.schoolYear.id, s.enrollment.yearId))
       .innerJoin(s.level, eq(s.level.id, s.enrollment.levelId))
       .leftJoin(s.schoolClass, eq(s.schoolClass.id, s.enrollment.classId))
@@ -91,7 +98,7 @@ export async function getStudentFile(v: Viewer, id: string) {
         mainTeacherLast: s.staff.lastName,
       })
       .from(s.student)
-      .innerJoin(s.enrollment, and(eq(s.enrollment.studentId, s.student.id), isNull(s.enrollment.endsOn)))
+      .innerJoin(s.enrollment, and(eq(s.enrollment.studentId, s.student.id), activeOn(s.enrollment, today())))
       .innerJoin(s.schoolYear, eq(s.schoolYear.id, s.enrollment.yearId))
       .innerJoin(s.level, eq(s.level.id, s.enrollment.levelId))
       .leftJoin(s.schoolClass, eq(s.schoolClass.id, s.enrollment.classId))
@@ -131,7 +138,7 @@ export async function getStudentFile(v: Viewer, id: string) {
           .selectDistinct({ id: s.student.id, firstNames: s.student.firstNames, lastName: s.student.lastName, className: s.schoolClass.name })
           .from(s.studentPerson)
           .innerJoin(s.student, eq(s.student.id, s.studentPerson.studentId))
-          .innerJoin(s.enrollment, and(eq(s.enrollment.studentId, s.student.id), isNull(s.enrollment.endsOn)))
+          .innerJoin(s.enrollment, and(eq(s.enrollment.studentId, s.student.id), activeOn(s.enrollment, today())))
           .leftJoin(s.schoolClass, eq(s.schoolClass.id, s.enrollment.classId))
           .where(and(inArray(s.studentPerson.personId, personIds), sql`${s.student.id} <> ${id}`, isNull(s.studentPerson.endsOn), scope))
       : [];
@@ -148,7 +155,7 @@ export async function getStudentFile(v: Viewer, id: string) {
       .select({ name: s.studyGroup.name, kind: s.studyGroup.kind, startsOn: s.groupMembership.startsOn })
       .from(s.groupMembership)
       .innerJoin(s.studyGroup, eq(s.studyGroup.id, s.groupMembership.groupId))
-      .where(and(eq(s.groupMembership.studentId, id), isNull(s.groupMembership.endsOn)));
+      .where(and(eq(s.groupMembership.studentId, id), activeOn(s.groupMembership, today())));
 
     let health: null | { hasAlert: boolean; hasRecord: boolean; plans: { kind: string; startsOn: string; accommodations: string | null }[] } = null;
     if (can(v.role, "sante_alerte")) {

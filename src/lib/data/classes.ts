@@ -2,6 +2,8 @@ import "server-only";
 import { notFound } from "next/navigation";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import * as s from "@/db/schema";
+import { activeSql } from "@/lib/data/active";
+import { today } from "@/lib/calendar";
 import { type Viewer } from "@/lib/dal";
 import { transaction } from "@/db/client";
 import { seesWholeSchool } from "@/lib/rules/access";
@@ -19,8 +21,8 @@ export async function listClasses(v: Viewer) {
         stage: s.level.stage,
         room: s.schoolClass.room,
         mainTeacher: sql<string | null>`${s.staff.firstName} || ' ' || ${s.staff.lastName}`,
-        size: sql<number>`(select count(*)::int from enrollment e where e.class_id = ${s.schoolClass.id} and e.ends_on is null)`,
-        alerts: sql<number>`(select count(*)::int from enrollment e join health_record h on h.student_id = e.student_id where e.class_id = ${s.schoolClass.id} and h.has_alert and e.ends_on is null)`,
+        size: sql<number>`(select count(*)::int from enrollment e where e.class_id = ${s.schoolClass.id} and ${activeSql("e", today())})`,
+        alerts: sql<number>`(select count(*)::int from enrollment e join health_record h on h.student_id = e.student_id where e.class_id = ${s.schoolClass.id} and h.has_alert and ${activeSql("e", today())})`,
       })
       .from(s.schoolClass)
       .innerJoin(s.level, eq(s.level.id, s.schoolClass.levelId))

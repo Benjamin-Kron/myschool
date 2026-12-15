@@ -2,9 +2,10 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHeader, TableSkeleton } from "@/components/ui";
+import { PublishedBulletins } from "@/components/published-bulletins";
 import { DayNav, KindBadge, StateBadge, StatusBadge } from "@/components/attendance";
 import { getViewer, type Viewer } from "@/lib/dal";
-import { classDay, classOfStudent, schoolDayOverview, studentAttendance, teacherDay } from "@/lib/data/attendance";
+import { classOfStudent, schoolDayOverview, studentAttendance, teacherDay, studentDay } from "@/lib/data/attendance";
 import { listPayers } from "@/lib/data/families";
 import { absenceRightsOf, listStudents } from "@/lib/data/students";
 import { hourLabel, isIsoDay, lastSchoolDay, longDay, today } from "@/lib/calendar";
@@ -206,7 +207,7 @@ async function TeacherHome({ v, day }: { v: Viewer; day: string }) {
           <div key={x.id} className="card flex flex-wrap items-center gap-x-4 gap-y-2 p-4">
             <div className="w-24 font-semibold text-ink">{hourLabel(x.startsAt)}–{hourLabel(x.endsAt)}</div>
             <div className="min-w-0 flex-1">
-              <Link href={`/classes/${x.classId}`} className="font-semibold">{x.className}</Link>
+              {x.classId ? <Link href={`/classes/${x.classId}`} className="font-semibold">{x.className}</Link> : <b className="text-ink">{x.className}</b>}
               <span className="text-muted"> · {x.subject}{x.room ? ` · ${x.room}` : ""}</span>
               {x.state === "fait" && (x.absents > 0 || x.retards > 0) && (
                 <div className="text-xs text-muted">{x.absents} absent{x.absents > 1 ? "s" : ""} · {x.retards} retard{x.retards > 1 ? "s" : ""}</div>
@@ -232,7 +233,7 @@ async function TeacherHome({ v, day }: { v: Viewer; day: string }) {
 async function StudentHome({ v, day }: { v: Viewer; day: string }) {
   if (!v.studentId) return null;
   const cls = await classOfStudent(v.studentId);
-  const [slots, att] = await Promise.all([cls ? classDay(cls.id, day) : [], studentAttendance(v.studentId, "2026-09-01")]);
+  const [slots, att] = await Promise.all([studentDay(v.studentId, day), studentAttendance(v.studentId, "2026-09-01")]);
   const mine = att.groups.filter((g) => g.day === day);
   return (
     <>
@@ -256,6 +257,7 @@ async function StudentHome({ v, day }: { v: Viewer; day: string }) {
         <span className="text-sm text-muted">{att.absenceHalfDays} demi-journée{att.absenceHalfDays > 1 ? "s" : ""} d&apos;absence · {att.retards} retard{att.retards > 1 ? "s" : ""} depuis la rentrée</span>
         <span className="ml-auto text-sm text-accent">Voir →</span>
       </Link>
+      <div className="mt-4"><PublishedBulletins studentId={v.studentId} /></div>
     </>
   );
 }

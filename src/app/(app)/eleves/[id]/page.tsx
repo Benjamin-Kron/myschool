@@ -10,19 +10,39 @@ import { age, CONSENT, EXIT, fmtDate, REGIME, RELATION } from "@/lib/format";
 import { hourLabel, weekday, WEEKDAY_SHORT } from "@/lib/calendar";
 import { can } from "@/lib/rules/access";
 import { HealthReveal } from "./health-reveal";
+import { SchoolingTab } from "./schooling-tab";
+import { GradesTab } from "./grades-tab";
+import { BulletinTab } from "./bulletin-tab";
+import { PublishedBulletins } from "@/components/published-bulletins";
+import { listPeriods, pickPeriod } from "@/lib/data/grades";
 
 export const metadata: Metadata = { title: "Dossier élève" };
 
 export default function Page(props: PageProps<"/eleves/[id]">) {
   return (
     <Suspense fallback={<><div className="skeleton mb-6 h-12 w-80" /><TableSkeleton rows={10} /></>}>
-      <StudentFile params={props.params} />
+      <StudentFile params={props.params} searchParams={props.searchParams} />
     </Suspense>
   );
 }
 
-async function StudentFile({ params }: { params: PageProps<"/eleves/[id]">["params"] }) {
+const TABS = [["dossier", "Dossier"], ["scolarite", "Scolarité"], ["notes", "Notes"], ["bulletins", "Bulletins"]] as const;
+
+const OK: Record<string, string> = {
+  specialites: "Spécialités enregistrées.",
+  groupes: "Groupes enregistrés.",
+  inchange: "Aucun changement.",
+  note: "Note enregistrée ; les moyennes sont à jour.",
+  enregistre: "Bulletin enregistré.",
+  valide: "Bulletin validé : son contenu est figé.",
+  rouvert: "Bulletin rouvert : il repasse en provisoire.",
+  publie: "Bulletin publié : visible par l'élève et sa famille.",
+  correction: "Nouvelle version créée en provisoire ; la version publiée reste consultable.",
+};
+
+async function StudentFile({ params, searchParams }: { params: PageProps<"/eleves/[id]">["params"]; searchParams: PageProps<"/eleves/[id]">["searchParams"] }) {
   const { id } = await params;
+  const sp = await searchParams;
   const v = await getViewer();
   const f = await getStudentFile(v, id);
   const st = f.student;
@@ -30,6 +50,11 @@ async function StudentFile({ params }: { params: PageProps<"/eleves/[id]">["para
   const parent = v.role === "parent";
   const showAttendance = admin || v.role === "professeur" || (parent && f.guardians.some((g) => g.link.canSeeAbsences));
   const showConsents = admin || parent;
+  const tab = admin ? (TABS.find(([k]) => k === sp.onglet)?.[0] ?? "dossier") : "dossier";
+  const periods = tab === "notes" || tab === "bulletins" ? await listPeriods() : [];
+  const period = pickPeriod(periods, sp.periode);
+  // Bulletins publiés : l'élève lui-même, et les responsables qui ont accès aux bulletins.
+  const showBulletins = v.role === "eleve" || (parent && f.guardians.some((g) => g.link.canSeeReports));
   const back = parent || v.role === "comptabilite" ? { href: "/accueil", label: parent ? "Mes enfants" : "Familles" } : { href: "/eleves", label: "Élèves" };
 
   return (
@@ -41,8 +66,36 @@ async function StudentFile({ params }: { params: PageProps<"/eleves/[id]">["para
 
       {admin && f.custodyWarning && <div className="alert alert-warn mb-4" role="status"><b>!</b><span>{f.custodyWarning}</span></div>}
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.3fr_1fr]">
+      {admin && (
+        <nav aria-label="Onglets du dossier" className="mb-4 flex flex-wrap gap-1 border-b border-line">
+          {TABS.map(([k, label]) => (
+            <Link
+              key={k}
+              href={`/eleves/${st.id}${k === "dossier" ? "" : `?onglet=${k}`}`}
+              aria-current={tab === k ? "page" : undefined}
+              className={`-mb-px border-b-2 px-3 py-2 text-sm font-semibold no-underline ${tab === k ? "border-accent text-accent" : "border-transparent text-muted hover:text-ink"}`}
+            >
+              {label}
+            </Link>
+          ))}
+        </nav>
+      )}
+      {typeof sp.erreur === "string" && <div className="alert alert-ko mb-4" role="alert"><b>!</b><span>{sp.erreur}</span></div>}
+      {typeof sp.ok === "string" && (OK[sp.ok] || sp.ok === "classe") && (
+        <div className="alert alert-ok mb-4" role="status">
+          <b>✓</b>
+          <span>{sp.ok === "classe" ? `Changement de classe enregistré : ${sp.classe} à partir du ${fmtDate(String(sp.le))}.` : OK[sp.ok]}</span>
+        </div>
+      )}
+
+      {tab === "scolarite" && <SchoolingTab studentId={st.id} />}
+      {(tab === "notes" || tab === "bulletins") && period && (tab === "notes"
+        ? <GradesTab studentId={st.id} periods={periods} period={period} />
+        : <BulletinTab studentId={st.id} periods={periods} period={period} />)}
+
+      {tab === "dossier" && <div className="grid grid-cols-1 gap-4 xl:grid-cols-[1.3fr_1fr]">
         <div className="flex min-w-0 flex-col gap-4">
+          {showBulletins && <PublishedBulletins studentId={st.id} />}
           {showAttendance && <Attendance studentId={st.id} yearStart={f.enrollment.startsOn} />}
 
           <Section title={parent ? "Vos coordonnées" : "Famille"}>
@@ -105,10 +158,11 @@ async function StudentFile({ params }: { params: PageProps<"/eleves/[id]">["para
             </Section>
           )}
         </div>
-      </div>
+      </div>}
     </>
   );
 }
+
 
 async function Attendance({ studentId, yearStart }: { studentId: string; yearStart: string }) {
   const a = await studentAttendance(studentId, yearStart);

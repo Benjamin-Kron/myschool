@@ -8,7 +8,8 @@
 import { seal } from "../lib/crypto";
 import type { Db } from "./client";
 import * as s from "./schema";
-import { seedTimetableAndAttendance } from "./seed-attendance";
+import { SPECIALITES, seedTimetableAndAttendance } from "./seed-attendance";
+import { seedGrades } from "./seed-grades";
 
 /* ---------- Aléatoire déterministe ---------- */
 
@@ -89,6 +90,15 @@ const LYCEE_SUBJECTS: [string, number][] = [
   ["SVT", 2], ["Physique-chimie", 3], ["EPS", 2], ["SES", 2], ["Philosophie", 2],
 ];
 
+/** Cycle terminal : tronc commun ; les spécialités sont des groupes, en barrettes. */
+const TERMINAL_COMMON: Record<"1RE" | "TLE", [string, number][]> = {
+  "1RE": [["Français", 4], ["Histoire-géographie", 3], ["Anglais", 3], ["Bulgare", 2], ["EPS", 2], ["Enseignement scientifique", 2]],
+  TLE: [["Philosophie", 4], ["Histoire-géographie", 3], ["Anglais", 3], ["Bulgare", 2], ["EPS", 2], ["Enseignement scientifique", 2]],
+};
+
+/** Matières enseignées par les professeurs d'une autre discipline. */
+const TAUGHT_BY: Record<string, string> = { "Enseignement scientifique": "Physique-chimie", HGGSP: "Histoire-géographie", "LLCER Anglais": "Anglais" };
+
 /** Enseignants du second degré par matière (Les Tilleuls). */
 const SECONDARY_TEACHERS: [string, number][] = [
   ["Français", 6], ["Mathématiques", 6], ["Histoire-géographie", 4], ["Anglais", 5], ["Bulgare", 3],
@@ -139,6 +149,8 @@ const TILLEULS: SchoolSpec = {
   },
 };
 
+
+const SHORT: Record<string, string> = { Mathématiques: "Maths", "Physique-chimie": "Physique-chimie", "LLCER Anglais": "LLCER Anglais" };
 
 const slug = (v: string) =>
   v.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z]+/g, "");
@@ -283,18 +295,18 @@ async function seedSchool(db: Db, spec: SchoolSpec) {
           }
         }
       } else {
-        const subjects = ["2NDE", "1RE", "TLE"].includes(lv) ? LYCEE_SUBJECTS : COLLEGE_SUBJECTS;
+        const subjects = lv === "1RE" || lv === "TLE" ? TERMINAL_COMMON[lv] : lv === "2NDE" ? LYCEE_SUBJECTS : COLLEGE_SUBJECTS;
         const list: [string, number][] = [...subjects];
         if (lv !== "6E") list.push(["LV2", 0]); // portée par les groupes
         if (track === "BI" && ["1RE", "TLE"].includes(lv)) list.push(["Théorie de la connaissance", 2]);
         for (const [subj, hours] of list) {
           if (subj === "LV2" || (subj === "Philosophie" && lv !== "TLE")) continue;
-          const pool = bySubject.get(subj) ?? [];
+          const pool = bySubject.get(TAUGHT_BY[subj] ?? subj) ?? [];
           if (!pool.length) continue;
           const t = [...pool].sort((a, b) => staffById.get(a)!.load - staffById.get(b)!.load)[0];
           staffById.get(t)!.load += hours;
           teachingRows.push({ id: r.uuid(), classId: cid, staffId: t, subject: subj, weeklyHours: hours, coefficient: ["Français", "Mathématiques"].includes(subj) ? 3 : subj === "EPS" ? 1 : 2 });
-          if (!mainTeacherId && (subj === "Français" || subj === "Mathématiques") && !mainTeachers.has(t)) {
+          if (!mainTeacherId && ["Français", "Mathématiques", "Philosophie", "Histoire-géographie"].includes(subj) && !mainTeachers.has(t)) {
             mainTeacherId = t;
             mainTeachers.add(t);
           }
@@ -311,7 +323,6 @@ async function seedSchool(db: Db, spec: SchoolSpec) {
     sixA.mainTeacherId = julien;
   }
   await insertMany(db, s.schoolClass, classRows);
-  await insertMany(db, s.teaching, teachingRows);
 
   /* ----- Groupes (LV2, clubs) ----- */
   const groupRows: (typeof s.studyGroup.$inferInsert)[] = [];
@@ -330,7 +341,28 @@ async function seedSchool(db: Db, spec: SchoolSpec) {
   });
   const garderie = r.uuid();
   groupRows.push({ id: garderie, yearId, name: "Garderie du soir", kind: "garderie", maxSize: 40 });
+
+  // Spécialités du cycle terminal : un groupe par spécialité et par niveau, placé dans une barrette.
+  const g = rng(spec.seed + 1);
+  const specGroups: { id: string; level: "1RE" | "TLE"; barrette: string; subject: string }[] = [];
+  if (spec.secondary) {
+    for (const lv of ["1RE", "TLE"] as const) {
+      const { hours, barrettes } = SPECIALITES[lv];
+      for (const [barrette, subjects] of Object.entries(barrettes)) {
+        for (const subject of subjects) {
+          const gid = g.uuid();
+          const pool = bySubject.get(TAUGHT_BY[subject] ?? subject) ?? [];
+          const t = [...pool].sort((a, b) => staffById.get(a)!.load - staffById.get(b)!.load)[0];
+          staffById.get(t)!.load += hours;
+          specGroups.push({ id: gid, level: lv, barrette, subject });
+          groupRows.push({ id: gid, yearId, name: `Spé ${SHORT[subject] ?? subject} ${lv === "1RE" ? "1re" : "Tle"}`, kind: "specialite", levelId: levelIds.get(lv)!, barrette, subject, referentId: t, maxSize: 30 });
+          teachingRows.push({ id: g.uuid(), groupId: gid, staffId: t, subject, weeklyHours: hours, coefficient: 3 });
+        }
+      }
+    }
+  }
   await insertMany(db, s.studyGroup, groupRows);
+  await insertMany(db, s.teaching, teachingRows);
 
   /* ----- Familles, élèves, liens, inscriptions ----- */
   const students: (typeof s.student.$inferInsert)[] = [];
@@ -462,6 +494,12 @@ async function seedSchool(db: Db, spec: SchoolSpec) {
         groupMemberships.push({ id: r.uuid(), groupId: r.chance(0.65) ? lv2Groups.Espagnol : lv2Groups.Allemand, studentId: sid, startsOn: "2026-09-01" });
       }
       if (r.chance(0.2)) groupMemberships.push({ id: r.uuid(), groupId: r.pick(clubs), studentId: sid, startsOn: "2026-09-15" });
+      if (cls.level === "1RE" || cls.level === "TLE") {
+        for (const barrette of Object.keys(SPECIALITES[cls.level].barrettes)) {
+          const choice = g.pick(specGroups.filter((x) => x.level === cls.level && x.barrette === barrette));
+          groupMemberships.push({ id: g.uuid(), groupId: choice.id, studentId: sid, startsOn: "2026-09-01" });
+        }
+      }
       if (!isSecondary && r.chance(0.25)) groupMemberships.push({ id: r.uuid(), groupId: garderie, studentId: sid, startsOn: "2026-09-01" });
 
       // Consentements (historisés) : SMS seulement avec accord explicite.
@@ -524,10 +562,30 @@ async function seedSchool(db: Db, spec: SchoolSpec) {
   }
   await insertMany(db, s.membership, memberships);
 
-  await seedTimetableAndAttendance(db, r, rng, {
-    classes: classRows.map((c) => ({ id: c.id!, primary: classes.find((k) => k.id === c.id)!.track === null, room: c.room ?? null })),
-    teachings: teachingRows.map((t) => ({ classId: t.classId, staffId: t.staffId, subject: t.subject, weeklyHours: t.weeklyHours })),
+  const periods = [
+    { id: g.uuid(), yearId, code: "T1", label: "1er trimestre", startsOn: "2026-09-01", endsOn: "2026-11-30" },
+    { id: g.uuid(), yearId, code: "T2", label: "2e trimestre", startsOn: "2026-12-01", endsOn: "2027-02-28" },
+    { id: g.uuid(), yearId, code: "T3", label: "3e trimestre", startsOn: "2027-03-01", endsOn: "2027-07-03" },
+  ];
+  await insertMany(db, s.period, periods);
+
+  const timetableInput = {
+    classes: classRows.map((c) => {
+      const k = classes.find((x) => x.id === c.id)!;
+      return { id: c.id!, level: k.level, primary: k.track === null, room: c.room ?? null };
+    }),
+    groups: specGroups,
+    teachings: teachingRows.map((t) => ({ id: t.id!, classId: t.classId ?? null, groupId: t.groupId ?? null, staffId: t.staffId, subject: t.subject, weeklyHours: t.weeklyHours })),
     enrollments: enrollments.map((e) => ({ studentId: e.studentId, classId: e.classId! })),
+    groupMembers: groupMemberships.filter((m) => specGroups.some((x) => x.id === m.groupId)).map((m) => ({ studentId: m.studentId, groupId: m.groupId })),
     personaTeacherId: bySubject.get("Français")?.[0],
+  };
+  await seedTimetableAndAttendance(db, r, rng, timetableInput);
+  await seedGrades(db, rng(spec.seed + 2), {
+    periods,
+    secondaryClassIds: new Set(classes.filter((c) => c.track !== null).map((c) => c.id)),
+    teachings: timetableInput.teachings,
+    enrollments: timetableInput.enrollments,
+    groupMembers: timetableInput.groupMembers,
   });
 }
